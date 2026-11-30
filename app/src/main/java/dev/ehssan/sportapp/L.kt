@@ -1,0 +1,86 @@
+package dev.ehssan.sportapp
+
+import android.content.Context
+import android.view.View
+
+/** Tiny ar/en localization helper, same shape as the other kiosk apps. Arabic is the
+ *  source language used as the map's keys and as the fallback when a key is missing. */
+object L {
+    private var lang = "ar"
+
+    fun load(ctx: Context) {
+        lang = ctx.getSharedPreferences("sa_cfg", Context.MODE_PRIVATE).getString("lang", "ar") ?: "ar"
+    }
+
+    fun set(ctx: Context, l: String) {
+        lang = l
+        ctx.getSharedPreferences("sa_cfg", Context.MODE_PRIVATE).edit().putString("lang", l).apply()
+    }
+
+    fun next(): String = if (lang == "ar") "en" else "ar"
+    fun name(): String = if (lang == "ar") "العربية" else "English"
+    fun dir(): Int = if (lang == "ar") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+    fun isAr(): Boolean = lang == "ar"
+
+    fun t(ar: String): String {
+        if (lang == "ar") return ar
+        return map[ar] ?: ar
+    }
+
+    fun dayName(weekday: Int) = if (lang == "ar")
+        arrayOf("الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")[weekday]
+    else
+        arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[weekday]
+
+    private val map: Map<String, String> = mapOf(
+        "اليوم" to "Today",
+        "اليوميات" to "Journal",
+        "الإعدادات" to "Settings",
+        "الهدف اليومي" to "Daily goal",
+        "المتبقي" to "Remaining",
+        "متجاوَز" to "Over",
+        "سعرة" to "kcal",
+        "سعرة حرارية" to "calories",
+        "أضف طعام" to "Add food",
+        "اسم الطعام" to "Food name",
+        "السعرات" to "Calories",
+        "تفاصيل إضافية (اختياري)" to "Extra details (optional)",
+        "بروتين (غ)" to "Protein (g)",
+        "كارب (غ)" to "Carbs (g)",
+        "دهون (غ)" to "Fat (g)",
+        "حفظ" to "Save",
+        "إلغاء" to "Cancel",
+        "حذف" to "Delete",
+        "إضافة سريعة" to "Quick add",
+        "لا توجد وجبات اليوم" to "No food logged yet today",
+        "لم تكتب شيئاً بعد" to "Nothing written yet",
+        "اكتب كيف كان يومك..." to "Write how your day went...",
+        "الملف الشخصي" to "Profile",
+        "العمر" to "Age",
+        "الطول (سم)" to "Height (cm)",
+        "الوزن (كغ)" to "Weight (kg)",
+        "الجنس" to "Sex",
+        "ذكر" to "Male",
+        "أنثى" to "Female",
+        "مستوى النشاط" to "Activity level",
+        "الهدف" to "Goal",
+        "نقص الوزن" to "Lose weight",
+        "ثبات الوزن" to "Maintain weight",
+        "زيادة الوزن" to "Gain weight",
+        "احفظ الملف الشخصي" to "Save profile",
+        "اللغة" to "Language",
+        "منطقة الخطر" to "Danger zone",
+        "حذف كل البيانات" to "Delete all data",
+        "مرحباً بك" to "Welcome",
+        "لنجهز لك هدفك اليومي من السعرات بخطوة واحدة" to "Let's set up your daily calorie goal in one step",
+        "ابدأ" to "Start",
+        "هذا الأسبوع" to "This week",
+        "قليل الحركة (عمل مكتبي، بدون رياضة)" to "Sedentary (desk job, no exercise)",
+        "نشاط خفيف (رياضة 1-3 أيام/أسبوع)" to "Light (exercise 1-3 days/week)",
+        "نشاط متوسط (رياضة 3-5 أيام/أسبوع)" to "Moderate (exercise 3-5 days/week)",
+        "نشاط عالي (رياضة 6-7 أيام/أسبوع)" to "Active (exercise 6-7 days/week)",
+        "نشاط عالي جداً (رياضي/عمل بدني)" to "Very active (athlete/physical job)",
+        "يرجى تعبئة العمر والطول والوزن" to "Please fill in age, height and weight",
+        "متأكد من حذف كل البيانات؟ هذا الإجراء لا يمكن التراجع عنه" to "Delete all data? This can't be undone",
+    )
+}

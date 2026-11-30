@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- simple flame mark: outer body + inner glow, each drawn as a plain circle -->
+    <path
+        android:fillColor="#FF7A33"
+        android:pathData="M54,58 m-28,0 a28,28 0 1,0 56,0 a28,28 0 1,0 -56,0 Z" />
+    <path
+        android:fillColor="#FFD9A8"
+        android:pathData="M54,64 m-13,0 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" />
+</vector>

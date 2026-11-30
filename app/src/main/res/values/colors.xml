@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#FF7A33</color>
+    <color name="primary_variant">#E85F1C</color>
+    <color name="on_primary">#FFFFFF</color>
+
+    <color name="window_bg">#0E0F12</color>
+    <color name="surface">#17191F</color>
+    <color name="surface_variant">#1E212A</color>
+    <color name="outline">#2A2D36</color>
+
+    <color name="on_surface">#F3F4F6</color>
+    <color name="on_surface_variant">#9CA3AF</color>
+    <color name="on_surface_muted">#6B7280</color>
+
+    <color name="success">#22C55E</color>
+    <color name="success_bg">#1C3326</color>
+    <color name="danger">#EF4444</color>
+    <color name="danger_bg">#3A1C1C</color>
+
+    <color name="chip_bg">#2A2117</color>
+    <color name="chip_text">#FDBA74</color>
+
+    <color name="protein">#60A5FA</color>
+    <color name="carbs">#FBBF24</color>
+    <color name="fat">#F472B6</color>
+</resources>

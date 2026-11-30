@@ -1,0 +1,794 @@
+package dev.ehssan.sportapp
+
+import android.app.AlertDialog
+import android.app.Activity
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.card.MaterialCardView
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+
+private const val MATCH = MATCH_PARENT
+private const val WRAP = WRAP_CONTENT
+private val DATE_FMT = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+
+private fun dateKey(c: Calendar): String = DATE_FMT.format(c.time)
+private fun todayKey(): String = dateKey(Calendar.getInstance())
+
+class MainActivity : Activity() {
+
+    private lateinit var db: Db
+    private lateinit var rootView: FrameLayout
+    private var tab = 0 // 0 today, 1 journal, 2 settings
+    private var viewDate: Calendar = Calendar.getInstance()
+    private var refresh: (() -> Unit)? = null
+
+    // ---------- colors ----------
+    private val cPrimary by lazy { color(R.color.primary) }
+    private val cOnPrimary by lazy { color(R.color.on_primary) }
+    private val cSurface by lazy { color(R.color.surface) }
+    private val cSurfaceVariant by lazy { color(R.color.surface_variant) }
+    private val cOutline by lazy { color(R.color.outline) }
+    private val cOnSurface by lazy { color(R.color.on_surface) }
+    private val cOnSurfaceVariant by lazy { color(R.color.on_surface_variant) }
+    private val cOnSurfaceMuted by lazy { color(R.color.on_surface_muted) }
+    private val cSuccess by lazy { color(R.color.success) }
+    private val cSuccessBg by lazy { color(R.color.success_bg) }
+    private val cDanger by lazy { color(R.color.danger) }
+    private val cDangerBg by lazy { color(R.color.danger_bg) }
+    private val cChipBg by lazy { color(R.color.chip_bg) }
+    private val cChipText by lazy { color(R.color.chip_text) }
+    private val cWindowBg by lazy { color(R.color.window_bg) }
+    private val cProtein by lazy { color(R.color.protein) }
+    private val cCarbs by lazy { color(R.color.carbs) }
+    private val cFat by lazy { color(R.color.fat) }
+
+    private fun color(res: Int) = androidx.core.content.ContextCompat.getColor(this, res)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        L.load(this)
+        db = Db(this)
+        rootView = FrameLayout(this)
+        rootView.setBackgroundColor(cWindowBg)
+        rootView.layoutDirection = L.dir()
+        setContentView(rootView)
+
+        if (!Profile.isSet(this)) showSetup() else showMain()
+    }
+
+    // ---------- small helpers ----------
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun lin(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
+
+    private fun rounded(c: Int, r: Int, strokeColor: Int? = null, strokeW: Int = 0): GradientDrawable {
+        val g = GradientDrawable()
+        g.setColor(c)
+        g.cornerRadius = dp(r).toFloat()
+        if (strokeColor != null) g.setStroke(dp(strokeW), strokeColor)
+        return g
+    }
+
+    /** Adds a tap ripple WITHOUT touching the view's existing background — setBackgroundResource()
+     *  would replace whatever color/shape was already drawn there (a card's fill, a chip's pill). */
+    private fun rippleBg(view: View) {
+        val out = TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackground, out, true)
+        if (out.resourceId != 0) view.foreground = getDrawable(out.resourceId)
+        view.isClickable = true
+        view.isFocusable = true
+    }
+
+    private fun label(text: String, size: Float, c: Int, bold: Boolean = false): TextView {
+        val t = TextView(this)
+        t.text = text
+        t.textSize = size
+        t.setTextColor(c)
+        if (bold) t.setTypeface(t.typeface, Typeface.BOLD)
+        return t
+    }
+
+    private fun icon(res: Int, size: Int = 20, tint: Int = cOnSurfaceVariant): ImageView {
+        val iv = ImageView(this)
+        iv.setImageResource(res)
+        iv.imageTintList = ColorStateList.valueOf(tint)
+        iv.layoutParams = lin(dp(size), dp(size))
+        return iv
+    }
+
+    private fun divider(): View {
+        val v = View(this)
+        v.setBackgroundColor(cOutline)
+        return v
+    }
+
+    /** A row of short dashes — gives journal cards a "receipt/ticket" feel without a hand-drawn path. */
+    private fun dashedDivider(): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        for (i in 0 until 40) {
+            val dash = View(this)
+            dash.setBackgroundColor(cOutline)
+            row.addView(dash, lin(dp(3), dp(1)).also { it.marginEnd = dp(3) })
+        }
+        return row
+    }
+
+    private fun sectionHeader(text: String): TextView {
+        val t = label(L.t(text), 12.5f, cOnSurfaceMuted, true)
+        t.setPadding(dp(4), dp(18), dp(4), dp(8))
+        return t
+    }
+
+    private fun card(): MaterialCardView {
+        val c = MaterialCardView(this)
+        c.radius = dp(16).toFloat()
+        c.cardElevation = 0f
+        c.strokeWidth = dp(1)
+        c.strokeColor = cOutline
+        c.setCardBackgroundColor(cSurface)
+        return c
+    }
+
+    private fun primary(text: String, onClick: () -> Unit): TextView {
+        val b = label(L.t(text), 16f, cOnPrimary, true)
+        b.gravity = Gravity.CENTER
+        b.background = rounded(cPrimary, 24)
+        b.setPadding(dp(16), dp(14), dp(16), dp(14))
+        b.setOnClickListener { onClick() }
+        return b
+    }
+
+    private fun secondary(text: String, onClick: () -> Unit): TextView {
+        val b = label(L.t(text), 15f, cChipText, true)
+        b.gravity = Gravity.CENTER
+        b.background = rounded(cChipBg, 24)
+        b.setPadding(dp(16), dp(13), dp(16), dp(13))
+        b.setOnClickListener { onClick() }
+        return b
+    }
+
+    private fun iconRow(
+        iconRes: Int, title: String, value: String? = null, showChevron: Boolean = false,
+        danger: Boolean = false, onClick: (() -> Unit)? = null
+    ): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(16), dp(14), dp(16), dp(14))
+        row.addView(icon(iconRes, 20, if (danger) cDanger else cOnSurfaceVariant), lin(WRAP, WRAP).also { it.marginEnd = dp(14) })
+        val t = label(L.t(title), 15f, if (danger) cDanger else cOnSurface)
+        row.addView(t, lin(0, WRAP, 1f))
+        if (value != null) row.addView(label(value, 13.5f, cOnSurfaceVariant), lin(WRAP, WRAP).also { it.marginEnd = dp(8) })
+        if (showChevron) row.addView(icon(if (L.isAr()) R.drawable.ic_chevron_left else R.drawable.ic_chevron_right, 16, cOnSurfaceMuted))
+        if (onClick != null) {
+            rippleBg(row)
+            row.setOnClickListener { onClick() }
+        }
+        return row
+    }
+
+    private fun groupCard(rows: List<View>): View {
+        val c = card()
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        for ((i, r) in rows.withIndex()) {
+            col.addView(r, lin(MATCH, WRAP))
+            if (i < rows.size - 1) col.addView(divider(), lin(MATCH, dp(1)).also { it.marginStart = dp(50) })
+        }
+        c.addView(col)
+        return c
+    }
+
+    /** Generic N-option segmented control (used for sex and goal pickers). */
+    private fun segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit): View {
+        val wrap = LinearLayout(this)
+        wrap.orientation = LinearLayout.HORIZONTAL
+        wrap.background = rounded(cSurfaceVariant, 14)
+        wrap.setPadding(dp(4), dp(4), dp(4), dp(4))
+        for ((i, opt) in options.withIndex()) {
+            val on = i == selected
+            val t = label(opt, 13.5f, if (on) cOnPrimary else cOnSurfaceVariant, on)
+            t.gravity = Gravity.CENTER
+            t.background = if (on) rounded(cPrimary, 11) else null
+            t.setPadding(dp(8), dp(11), dp(8), dp(11))
+            t.setOnClickListener { onSelect(i) }
+            wrap.addView(t, lin(0, WRAP, 1f))
+        }
+        return wrap
+    }
+
+    private fun radioRow(text: String, selected: Boolean, onClick: () -> Unit): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(14), dp(13), dp(14), dp(13))
+        row.background = if (selected) rounded(cChipBg, 14, cPrimary, 1) else rounded(cSurfaceVariant, 14)
+        val dot = View(this)
+        dot.background = rounded(if (selected) cPrimary else cOutline, 7)
+        row.addView(dot, lin(dp(14), dp(14)).also { it.marginEnd = dp(12) })
+        row.addView(label(text, 13.5f, if (selected) cOnSurface else cOnSurfaceVariant), lin(0, WRAP, 1f))
+        rippleBg(row)
+        row.setOnClickListener { onClick() }
+        return row
+    }
+
+    private fun numberInput(hint: String, initial: String, decimal: Boolean = false): EditText {
+        val e = EditText(this)
+        e.hint = L.t(hint)
+        e.setHintTextColor(cOnSurfaceMuted)
+        e.setTextColor(cOnSurface)
+        e.setText(initial)
+        e.inputType = if (decimal) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_NUMBER
+        e.background = rounded(cSurfaceVariant, 12)
+        e.setPadding(dp(14), dp(12), dp(14), dp(12))
+        e.gravity = if (L.isAr()) Gravity.END else Gravity.START
+        return e
+    }
+
+    private fun fieldLabel(text: String): TextView {
+        val t = label(L.t(text), 12.5f, cOnSurfaceVariant, true)
+        t.setPadding(dp(2), dp(14), dp(2), dp(6))
+        return t
+    }
+
+    // ---------- profile form (shared by setup + settings edit) ----------
+
+    private class FormState(var sex: String, var age: String, var height: String, var weight: String, var activity: Int, var goal: Int)
+
+    private fun profileForm(container: LinearLayout, state: FormState) {
+        lateinit var rebuild: () -> Unit
+        val holder = LinearLayout(this)
+        holder.orientation = LinearLayout.VERTICAL
+        container.addView(holder, lin(MATCH, WRAP))
+
+        rebuild = {
+            holder.removeAllViews()
+            holder.addView(fieldLabel("الجنس"))
+            holder.addView(segmented(listOf(L.t("ذكر"), L.t("أنثى")), if (state.sex == "m") 0 else 1) {
+                state.sex = if (it == 0) "m" else "f"
+                rebuild()
+            })
+
+            holder.addView(fieldLabel("العمر"))
+            val ageE = numberInput("العمر", state.age)
+            ageE.addTextChangedListener(simpleWatcher { state.age = it })
+            holder.addView(ageE, lin(MATCH, WRAP))
+
+            holder.addView(fieldLabel("الطول (سم)"))
+            val hE = numberInput("الطول (سم)", state.height, true)
+            hE.addTextChangedListener(simpleWatcher { state.height = it })
+            holder.addView(hE, lin(MATCH, WRAP))
+
+            holder.addView(fieldLabel("الوزن (كغ)"))
+            val wE = numberInput("الوزن (كغ)", state.weight, true)
+            wE.addTextChangedListener(simpleWatcher { state.weight = it })
+            holder.addView(wE, lin(MATCH, WRAP))
+
+            holder.addView(fieldLabel("مستوى النشاط"))
+            val activityCol = LinearLayout(this)
+            activityCol.orientation = LinearLayout.VERTICAL
+            for (i in 0..4) {
+                activityCol.addView(radioRow(L.t(Calc.activityLabel(i)), state.activity == i) { state.activity = i; rebuild() },
+                    lin(MATCH, WRAP).also { it.topMargin = dp(6) })
+            }
+            holder.addView(activityCol)
+
+            holder.addView(fieldLabel("الهدف"))
+            holder.addView(segmented(listOf(L.t("نقص الوزن"), L.t("ثبات الوزن"), L.t("زيادة الوزن")), state.goal) {
+                state.goal = it
+                rebuild()
+            })
+        }
+        rebuild()
+    }
+
+    private fun simpleWatcher(onChange: (String) -> Unit) = object : android.text.TextWatcher {
+        override fun afterTextChanged(s: android.text.Editable?) = onChange(s?.toString() ?: "")
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+    }
+
+    private fun validAndSave(state: FormState): Boolean {
+        val age = state.age.toIntOrNull()
+        val height = state.height.toFloatOrNull()
+        val weight = state.weight.toFloatOrNull()
+        if (age == null || age <= 0 || height == null || height <= 0f || weight == null || weight <= 0f) {
+            toast(L.t("يرجى تعبئة العمر والطول والوزن"))
+            return false
+        }
+        Profile.save(this, state.sex, age, height, weight, state.activity, state.goal)
+        return true
+    }
+
+    // ---------- setup (first run) ----------
+
+    private fun showSetup() {
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(20), dp(28), dp(20), dp(28))
+
+        val hero = View(this)
+        hero.background = rounded(cChipBg, 20)
+        val heroIcon = icon(R.drawable.ic_flame, 36, cPrimary)
+        val heroWrap = FrameLayout(this)
+        heroWrap.addView(hero, FrameLayout.LayoutParams(dp(72), dp(72)))
+        heroWrap.addView(heroIcon, FrameLayout.LayoutParams(dp(36), dp(36)).also { it.gravity = Gravity.CENTER })
+        col.addView(heroWrap, lin(dp(72), dp(72)).also { it.gravity = Gravity.CENTER_HORIZONTAL; it.bottomMargin = dp(16) })
+
+        col.addView(label(L.t("مرحباً بك"), 22f, cOnSurface, true).also { it.gravity = Gravity.CENTER })
+        col.addView(label(L.t("لنجهز لك هدفك اليومي من السعرات بخطوة واحدة"), 14f, cOnSurfaceVariant).also {
+            it.gravity = Gravity.CENTER
+            it.setPadding(dp(8), dp(6), dp(8), dp(10))
+        })
+
+        val formCard = card()
+        val formCol = LinearLayout(this)
+        formCol.orientation = LinearLayout.VERTICAL
+        formCol.setPadding(dp(14), dp(10), dp(14), dp(14))
+        val state = FormState("m", "", "", "", 1, Profile.GOAL_MAINTAIN)
+        profileForm(formCol, state)
+        formCard.addView(formCol)
+        col.addView(formCard, lin(MATCH, WRAP).also { it.topMargin = dp(8) })
+
+        col.addView(primary("ابدأ") {
+            if (validAndSave(state)) showMain()
+        }, lin(MATCH, WRAP).also { it.topMargin = dp(18) })
+
+        scroll.addView(col, lin(MATCH, WRAP))
+        rootView.removeAllViews()
+        rootView.addView(scroll, lin(MATCH, MATCH))
+    }
+
+    // ---------- main shell ----------
+
+    private fun topBar(): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setBackgroundColor(cWindowBg)
+        row.setPadding(dp(18), dp(16), dp(18), dp(12))
+        row.addView(label(getString(R.string.app_name), 20f, cOnSurface, true), lin(0, WRAP, 1f))
+        val lang = icon(R.drawable.ic_target, 20, cOnSurfaceVariant)
+        lang.setPadding(dp(8), dp(8), dp(8), dp(8))
+        lang.background = rounded(cSurfaceVariant, 12)
+        rippleBg(lang)
+        lang.setOnClickListener {
+            L.set(this, L.next())
+            showMain()
+        }
+        row.addView(lang, lin(dp(36), dp(36)))
+        return row
+    }
+
+    private fun showMain() {
+        rootView.removeAllViews()
+        val outer = LinearLayout(this)
+        outer.orientation = LinearLayout.VERTICAL
+        outer.addView(topBar(), lin(MATCH, WRAP))
+
+        val content = FrameLayout(this)
+        outer.addView(content, lin(MATCH, 0, 1f))
+
+        val nav = BottomNavigationView(this)
+        nav.inflateMenu(R.menu.bottom_nav_menu)
+        nav.menu.findItem(R.id.nav_today).title = L.t("اليوم")
+        nav.menu.findItem(R.id.nav_journal).title = L.t("اليوميات")
+        nav.menu.findItem(R.id.nav_settings).title = L.t("الإعدادات")
+        nav.itemIconTintList = resources.getColorStateList(R.color.nav_item_color, theme)
+        nav.itemTextColor = resources.getColorStateList(R.color.nav_item_color, theme)
+        nav.setBackgroundColor(cSurface)
+        nav.selectedItemId = when (tab) { 1 -> R.id.nav_journal; 2 -> R.id.nav_settings; else -> R.id.nav_today }
+        nav.setOnItemSelectedListener {
+            tab = when (it.itemId) { R.id.nav_journal -> 1; R.id.nav_settings -> 2; else -> 0 }
+            body(content)
+            true
+        }
+        outer.addView(nav, lin(MATCH, WRAP))
+
+        rootView.addView(outer, lin(MATCH, MATCH))
+        refresh = { body(content) }
+        body(content)
+    }
+
+    private fun body(content: FrameLayout) {
+        content.removeAllViews()
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(16), dp(8), dp(16), dp(24))
+        when (tab) {
+            0 -> buildToday(col)
+            1 -> buildJournal(col)
+            else -> buildSettings(col)
+        }
+        scroll.addView(col, lin(MATCH, WRAP))
+        content.addView(scroll, lin(MATCH, MATCH))
+    }
+
+    // ---------- today ----------
+
+    private fun dateLabel(c: Calendar): String {
+        val today = Calendar.getInstance()
+        val isToday = dateKey(c) == dateKey(today)
+        val y = Calendar.getInstance().also { it.add(Calendar.DAY_OF_YEAR, -1) }
+        val isYesterday = dateKey(c) == dateKey(y)
+        return when {
+            isToday -> L.t("اليوم")
+            isYesterday -> if (L.isAr()) "أمس" else "Yesterday"
+            else -> "${L.dayName((c.get(Calendar.DAY_OF_WEEK) + 5) % 7)} · ${c.get(Calendar.DAY_OF_MONTH)}/${c.get(Calendar.MONTH) + 1}"
+        }
+    }
+
+    private fun dateNav(col: LinearLayout) {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(0, dp(6), 0, dp(10))
+
+        val prev = icon(if (L.isAr()) R.drawable.ic_chevron_right else R.drawable.ic_chevron_left, 18, cOnSurfaceVariant)
+        prev.setPadding(dp(8), dp(8), dp(8), dp(8))
+        rippleBg(prev)
+        prev.setOnClickListener { viewDate.add(Calendar.DAY_OF_YEAR, -1); refresh?.invoke() }
+        row.addView(prev, lin(dp(34), dp(34)))
+
+        row.addView(label(dateLabel(viewDate), 16f, cOnSurface, true).also { it.gravity = Gravity.CENTER }, lin(0, WRAP, 1f))
+
+        val isToday = dateKey(viewDate) == todayKey()
+        val next = icon(if (L.isAr()) R.drawable.ic_chevron_left else R.drawable.ic_chevron_right, 18, if (isToday) cOnSurfaceMuted else cOnSurfaceVariant)
+        next.setPadding(dp(8), dp(8), dp(8), dp(8))
+        if (!isToday) {
+            rippleBg(next)
+            next.setOnClickListener { viewDate.add(Calendar.DAY_OF_YEAR, 1); refresh?.invoke() }
+        }
+        row.addView(next, lin(dp(34), dp(34)))
+        col.addView(row, lin(MATCH, WRAP))
+    }
+
+    private fun progressBar(pct: Float, over: Boolean): View {
+        val track = FrameLayout(this)
+        track.background = rounded(cSurfaceVariant, 7)
+        val fill = View(this)
+        fill.background = rounded(if (over) cDanger else cPrimary, 7)
+        track.addView(fill, FrameLayout.LayoutParams(0, dp(14)))
+        track.post {
+            val w = (track.width * pct.coerceIn(0f, 1f)).toInt()
+            fill.layoutParams = FrameLayout.LayoutParams(w, dp(14))
+        }
+        return track
+    }
+
+    private fun macroBadge(text: String, c: Int): TextView {
+        val t = TextView(this)
+        t.text = text
+        t.textSize = 12f
+        t.setTypeface(t.typeface, Typeface.BOLD)
+        t.setTextColor(c)
+        t.background = rounded(cSurfaceVariant, 10)
+        t.setPadding(dp(10), dp(6), dp(10), dp(6))
+        return t
+    }
+
+    private fun buildToday(col: LinearLayout) {
+        dateNav(col)
+        val date = dateKey(viewDate)
+        val goal = Calc.dailyGoal(this)
+        val totals = db.totalsForDate(date)
+        val remaining = goal - totals.calories
+        val over = remaining < 0
+
+        val summary = card()
+        val sCol = LinearLayout(this)
+        sCol.orientation = LinearLayout.VERTICAL
+        sCol.setPadding(dp(18), dp(18), dp(18), dp(18))
+
+        val big = LinearLayout(this)
+        big.orientation = LinearLayout.HORIZONTAL
+        big.gravity = Gravity.CENTER_VERTICAL
+        val bigNum = label(Math.abs(remaining).toString(), 34f, if (over) cDanger else cOnSurface, true)
+        big.addView(bigNum)
+        big.addView(label(" ${L.t("سعرة")}", 15f, cOnSurfaceVariant), lin(WRAP, WRAP).also { it.bottomMargin = dp(4); it.gravity = Gravity.BOTTOM })
+        sCol.addView(big)
+        sCol.addView(label(L.t(if (over) "متجاوَز" else "المتبقي"), 13.5f, cOnSurfaceVariant), lin(MATCH, WRAP).also { it.topMargin = dp(2) })
+
+        sCol.addView(progressBar(totals.calories.toFloat() / goal.toFloat(), over), lin(MATCH, WRAP).also { it.topMargin = dp(14) })
+
+        val goalRow = LinearLayout(this)
+        goalRow.orientation = LinearLayout.HORIZONTAL
+        goalRow.setPadding(0, dp(10), 0, 0)
+        goalRow.addView(label("${totals.calories} ${L.t("سعرة")}", 12.5f, cOnSurfaceVariant), lin(0, WRAP, 1f))
+        goalRow.addView(label("${L.t("الهدف اليومي")}: $goal", 12.5f, cOnSurfaceVariant))
+        sCol.addView(goalRow)
+
+        if (totals.protein > 0 || totals.carbs > 0 || totals.fat > 0) {
+            val macroRow = LinearLayout(this)
+            macroRow.orientation = LinearLayout.HORIZONTAL
+            macroRow.setPadding(0, dp(12), 0, 0)
+            macroRow.addView(macroBadge("P ${totals.protein.toInt()}g", cProtein), lin(WRAP, WRAP).also { it.marginEnd = dp(8) })
+            macroRow.addView(macroBadge("C ${totals.carbs.toInt()}g", cCarbs), lin(WRAP, WRAP).also { it.marginEnd = dp(8) })
+            macroRow.addView(macroBadge("F ${totals.fat.toInt()}g", cFat))
+            sCol.addView(macroRow)
+        }
+
+        summary.addView(sCol)
+        col.addView(summary, lin(MATCH, WRAP))
+
+        // quick add from recent foods
+        val recent = db.recentFoods()
+        if (recent.isNotEmpty()) {
+            col.addView(sectionHeader("إضافة سريعة"))
+            val hs = HorizontalScrollView(this)
+            hs.isHorizontalScrollBarEnabled = false
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            for (f in recent) {
+                val chip = label("${f.name} · ${f.calories}", 13f, cChipText, true)
+                chip.background = rounded(cChipBg, 16)
+                chip.setPadding(dp(12), dp(9), dp(12), dp(9))
+                rippleBg(chip)
+                chip.setOnClickListener {
+                    db.addFood(date, f.name, f.calories, f.protein, f.carbs, f.fat)
+                    refresh?.invoke()
+                }
+                row.addView(chip, lin(WRAP, WRAP).also { it.marginEnd = dp(8) })
+            }
+            hs.addView(row)
+            col.addView(hs, lin(MATCH, WRAP).also { it.topMargin = dp(4) })
+        }
+
+        col.addView(primary("أضف طعام") { showAddFood(date) }, lin(MATCH, WRAP).also { it.topMargin = dp(16) })
+
+        val items = db.foodForDate(date)
+        if (items.isEmpty()) {
+            col.addView(label(L.t("لا توجد وجبات اليوم"), 13.5f, cOnSurfaceMuted).also {
+                it.gravity = Gravity.CENTER
+                it.setPadding(0, dp(24), 0, dp(8))
+            })
+        } else {
+            col.addView(sectionHeader(dateLabel(viewDate)))
+            val rows = items.map { f ->
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.gravity = Gravity.CENTER_VERTICAL
+                row.setPadding(dp(16), dp(13), dp(16), dp(13))
+                row.addView(label(f.name, 14.5f, cOnSurface), lin(0, WRAP, 1f))
+                row.addView(label("${f.calories} ${L.t("سعرة")}", 13f, cOnSurfaceVariant), lin(WRAP, WRAP).also { it.marginEnd = dp(10) })
+                val del = icon(R.drawable.ic_trash, 18, cOnSurfaceMuted)
+                del.setPadding(dp(6), dp(6), dp(6), dp(6))
+                rippleBg(del)
+                del.setOnClickListener { db.deleteFood(f.id); refresh?.invoke() }
+                row.addView(del, lin(dp(30), dp(30)))
+                row as View
+            }
+            col.addView(groupCard(rows), lin(MATCH, WRAP))
+        }
+
+        buildWeekStrip(col)
+    }
+
+    private fun buildWeekStrip(col: LinearLayout) {
+        val days = (6 downTo 0).map { Calendar.getInstance().also { c -> c.add(Calendar.DAY_OF_YEAR, -it) } }
+        val keys = days.map { dateKey(it) }
+        val totals = db.totalsForDates(keys)
+        val goal = Calc.dailyGoal(this)
+
+        col.addView(sectionHeader("هذا الأسبوع"))
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.weightSum = 7f
+        for ((i, c) in days.withIndex()) {
+            val key = keys[i]
+            val eaten = totals[key] ?: 0
+            val pct = if (goal > 0) (eaten.toFloat() / goal.toFloat()).coerceIn(0.03f, 1f) else 0.03f
+            val selected = key == dateKey(viewDate)
+
+            val cell = LinearLayout(this)
+            cell.orientation = LinearLayout.VERTICAL
+            cell.gravity = Gravity.BOTTOM
+            cell.setPadding(dp(3), 0, dp(3), 0)
+
+            val barTrack = FrameLayout(this)
+            barTrack.background = rounded(cSurfaceVariant, 6)
+            val bar = View(this)
+            bar.background = rounded(if (eaten > goal) cDanger else if (eaten > 0) cSuccess else cOutline, 6)
+            barTrack.addView(bar, FrameLayout.LayoutParams(MATCH, 0).also { it.gravity = Gravity.BOTTOM })
+            barTrack.post {
+                bar.layoutParams = FrameLayout.LayoutParams(MATCH, (barTrack.height * pct).toInt()).also { it.gravity = Gravity.BOTTOM }
+            }
+            if (selected) barTrack.background = rounded(cSurfaceVariant, 6, cPrimary, 1)
+            rippleBg(barTrack)
+            barTrack.setOnClickListener { viewDate = c; refresh?.invoke() }
+            cell.addView(barTrack, lin(MATCH, dp(48)))
+            cell.addView(label(L.dayName((c.get(Calendar.DAY_OF_WEEK) + 5) % 7).take(2), 10.5f, if (selected) cPrimary else cOnSurfaceMuted).also {
+                it.gravity = Gravity.CENTER
+                it.setPadding(0, dp(4), 0, 0)
+            })
+            row.addView(cell, lin(0, WRAP, 1f))
+        }
+        col.addView(row, lin(MATCH, WRAP).also { it.topMargin = dp(4) })
+    }
+
+    private fun showAddFood(date: String) {
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(20), dp(16), dp(20), dp(8))
+
+        val nameE = numberInput("اسم الطعام", "").also { it.inputType = InputType.TYPE_CLASS_TEXT }
+        col.addView(fieldLabel("اسم الطعام"))
+        col.addView(nameE, lin(MATCH, WRAP))
+
+        val calE = numberInput("السعرات", "")
+        col.addView(fieldLabel("السعرات"))
+        col.addView(calE, lin(MATCH, WRAP))
+
+        col.addView(sectionHeader("تفاصيل إضافية (اختياري)"))
+        val pE = numberInput("بروتين (غ)", "", true)
+        val cE = numberInput("كارب (غ)", "", true)
+        val fE = numberInput("دهون (غ)", "", true)
+        val macroRow = LinearLayout(this)
+        macroRow.orientation = LinearLayout.HORIZONTAL
+        for (e in listOf(pE, cE, fE)) macroRow.addView(e, lin(0, WRAP, 1f).also { it.marginEnd = dp(6) })
+        col.addView(macroRow)
+
+        scroll.addView(col)
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("أضف طعام"))
+            .setView(scroll)
+            .setPositiveButton(L.t("حفظ")) { _, _ ->
+                val name = nameE.text.toString().trim().ifBlank { return@setPositiveButton }
+                val cal = calE.text.toString().toIntOrNull() ?: return@setPositiveButton
+                db.addFood(date, name, cal, pE.text.toString().toFloatOrNull() ?: 0f,
+                    cE.text.toString().toFloatOrNull() ?: 0f, fE.text.toString().toFloatOrNull() ?: 0f)
+                refresh?.invoke()
+            }
+            .setNegativeButton(L.t("إلغاء"), null)
+            .show()
+    }
+
+    // ---------- journal ----------
+
+    private fun buildJournal(col: LinearLayout) {
+        val entries = db.journalAll().toMutableList()
+        if (entries.none { it.date == todayKey() }) entries.add(0, JournalEntry(todayKey(), "", 0))
+
+        for (e in entries) {
+            val c = Calendar.getInstance()
+            c.time = DATE_FMT.parse(e.date) ?: c.time
+            val isToday = e.date == todayKey()
+
+            val cardV = card()
+            val cCol = LinearLayout(this)
+            cCol.orientation = LinearLayout.VERTICAL
+            cCol.setPadding(dp(16), dp(14), dp(16), dp(14))
+
+            val head = LinearLayout(this)
+            head.orientation = LinearLayout.HORIZONTAL
+            head.gravity = Gravity.CENTER_VERTICAL
+            head.addView(label(if (isToday) L.t("اليوم") else "${L.dayName((c.get(Calendar.DAY_OF_WEEK) + 5) % 7)}", 15f, cOnSurface, true), lin(0, WRAP, 1f))
+            head.addView(label("${c.get(Calendar.DAY_OF_MONTH)}/${c.get(Calendar.MONTH) + 1}/${c.get(Calendar.YEAR)}", 12.5f, cOnSurfaceVariant))
+            cCol.addView(head)
+            cCol.addView(dashedDivider(), lin(MATCH, WRAP).also { it.topMargin = dp(8); it.bottomMargin = dp(8) })
+
+            val bodyText = if (e.text.isBlank()) L.t("لم تكتب شيئاً بعد") else e.text
+            val bodyColor = if (e.text.isBlank()) cOnSurfaceMuted else cOnSurfaceVariant
+            val bodyT = label(bodyText, 13.5f, bodyColor)
+            bodyT.maxLines = 4
+            bodyT.ellipsize = android.text.TextUtils.TruncateAt.END
+            cCol.addView(bodyT)
+
+            cardV.addView(cCol)
+            rippleBg(cardV)
+            cardV.setOnClickListener { showJournalEditor(e.date) }
+            col.addView(cardV, lin(MATCH, WRAP).also { it.topMargin = dp(10) })
+        }
+    }
+
+    private fun showJournalEditor(date: String) {
+        val c = Calendar.getInstance()
+        c.time = DATE_FMT.parse(date) ?: c.time
+        val title = "${L.dayName((c.get(Calendar.DAY_OF_WEEK) + 5) % 7)} · ${c.get(Calendar.DAY_OF_MONTH)}/${c.get(Calendar.MONTH) + 1}"
+
+        val e = EditText(this)
+        e.setText(db.journalGet(date))
+        e.hint = L.t("اكتب كيف كان يومك...")
+        e.setHintTextColor(cOnSurfaceMuted)
+        e.setTextColor(cOnSurface)
+        e.gravity = Gravity.TOP or (if (L.isAr()) Gravity.END else Gravity.START)
+        e.minLines = 6
+        e.background = rounded(cSurfaceVariant, 12)
+        e.setPadding(dp(14), dp(12), dp(14), dp(12))
+        val scroll = ScrollView(this)
+        val wrap = FrameLayout(this)
+        wrap.setPadding(dp(20), dp(12), dp(20), 0)
+        wrap.addView(e, lin(MATCH, WRAP))
+        scroll.addView(wrap, lin(MATCH, WRAP))
+
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(title)
+            .setView(scroll)
+            .setPositiveButton(L.t("حفظ")) { _, _ -> db.journalSet(date, e.text.toString().trim()); refresh?.invoke() }
+            .setNegativeButton(L.t("إلغاء"), null)
+            .show()
+    }
+
+    // ---------- settings ----------
+
+    private fun buildSettings(col: LinearLayout) {
+        col.addView(sectionHeader("الملف الشخصي"))
+        val goal = Calc.dailyGoal(this)
+        col.addView(groupCard(listOf(
+            iconRow(R.drawable.ic_target, "الهدف اليومي", "$goal ${L.t("سعرة")}"),
+            iconRow(R.drawable.ic_tune, "العمر", Profile.age(this).toString()),
+            iconRow(R.drawable.ic_tune, "الطول (سم)", Profile.heightCm(this).toInt().toString()),
+            iconRow(R.drawable.ic_tune, "الوزن (كغ)", Profile.weightKg(this).toInt().toString()),
+            iconRow(R.drawable.ic_tune, "الهدف", L.t(Calc.goalLabel(Profile.goal(this))), showChevron = true, onClick = { showEditProfile() }),
+        )), lin(MATCH, WRAP))
+
+        col.addView(sectionHeader("اللغة"))
+        col.addView(groupCard(listOf(
+            iconRow(R.drawable.ic_target, "اللغة", L.name(), showChevron = true, onClick = {
+                L.set(this, L.next())
+                showMain()
+            })
+        )), lin(MATCH, WRAP))
+
+        col.addView(sectionHeader("منطقة الخطر"))
+        col.addView(groupCard(listOf(
+            iconRow(R.drawable.ic_trash, "حذف كل البيانات", danger = true, onClick = { confirmWipe() })
+        )), lin(MATCH, WRAP))
+    }
+
+    private fun showEditProfile() {
+        val state = FormState(Profile.sex(this), Profile.age(this).toString(), Profile.heightCm(this).toInt().toString(), Profile.weightKg(this).toInt().toString(), Profile.activity(this), Profile.goal(this))
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(20), dp(8), dp(20), dp(8))
+        profileForm(col, state)
+        scroll.addView(col)
+
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("الملف الشخصي"))
+            .setView(scroll)
+            .setPositiveButton(L.t("احفظ الملف الشخصي")) { _, _ -> if (validAndSave(state)) refresh?.invoke() }
+            .setNegativeButton(L.t("إلغاء"), null)
+            .show()
+    }
+
+    private fun confirmWipe() {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("حذف كل البيانات"))
+            .setMessage(L.t("متأكد من حذف كل البيانات؟ هذا الإجراء لا يمكن التراجع عنه"))
+            .setPositiveButton(L.t("حذف")) { _, _ ->
+                db.writableDatabase.execSQL("DELETE FROM food")
+                db.writableDatabase.execSQL("DELETE FROM journal")
+                getSharedPreferences("sa_cfg", MODE_PRIVATE).edit().clear().apply()
+                L.load(this)
+                showSetup()
+            }
+            .setNegativeButton(L.t("إلغاء"), null)
+            .show()
+    }
+}
