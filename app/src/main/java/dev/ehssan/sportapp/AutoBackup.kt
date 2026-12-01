@@ -3,6 +3,7 @@ package dev.ehssan.sportapp
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -11,14 +12,26 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 
 /**
- * Keeps an always-current copy of the user's data in the device's own public Downloads
- * storage (through MediaStore), outside the app's private sandbox — so the data survives
- * even if the app itself is uninstalled and reinstalled later on the same phone. This runs
- * on its own after every change, with no action from the user.
+ * Keeps an always-current copy of the user's data outside the app's own private sandbox,
+ * with no account or login of any kind involved — so the data survives the app being
+ * uninstalled and reinstalled, or its storage cleared from Android's own Settings screen.
  *
- * [Backup] (the manual export/import in Settings) is still there for moving data to a
- * different phone or keeping an extra copy somewhere of the user's choosing — this object
- * is the automatic, always-on safety net for "I deleted the app" / "I reinstalled it".
+ * There are two layers, because Android's own cleanup rules make a single layer unreliable:
+ *
+ * 1. A **user-picked file** ([PREF_TARGET_URI]) — the file the user picked once, either by
+ *    exporting a backup or by restoring one (see [MainActivity.exportBackup] /
+ *    [MainActivity.readBackupFrom]). Once that exists, every change is silently re-saved to
+ *    that same file, with zero further action from the user — and critically, a file the
+ *    user picked through the system's own file/folder UI is treated by Android as the
+ *    user's file, not the app's, so clearing the app's storage or uninstalling it does NOT
+ *    delete it. This is the layer that actually survives everything asked for.
+ *
+ * 2. A **best-effort fallback** using MediaStore's public Downloads collection, for anyone
+ *    who hasn't exported or restored a backup yet. This still helps in many cases, but
+ *    Android treats files an app inserts directly into MediaStore (as opposed to ones the
+ *    user picked by hand) as the app's own contributed media, and increasingly cleans those
+ *    up too when the app's storage is cleared or it's uninstalled — exactly what happened
+ *    when this was tried. It's kept as a safety net, not a guarantee.
  *
  * Writing the whole JSON (all photos re-encoded as base64 included) on every single change
  * is simple but not the cheapest possible approach — an accepted tradeoff for how small and
@@ -28,6 +41,7 @@ object AutoBackup {
     private const val DISPLAY_NAME = "CalEasy_autosave.json"
     private const val RELATIVE_PATH = "Download/CalEasy"
     private const val PREF_URI = "autobackup_uri"
+    private const val PREF_TARGET_URI = "autobackup_target_uri"
 
     private val handler = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
@@ -43,11 +57,33 @@ object AutoBackup {
         handler.postDelayed(r, 1200)
     }
 
+    /** Call once, right after the user exports or restores a backup to/from [uri] — makes
+     *  that file the ongoing autosave target from now on, with no further prompts, by
+     *  asking Android to remember this app's permission to it across restarts (and, unlike
+     *  [save]'s MediaStore fallback, across the app being deleted and reinstalled too). */
+    fun setTarget(ctx: Context, uri: Uri) {
+        runCatching {
+            ctx.contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+        ctx.getSharedPreferences("sa_cfg", Context.MODE_PRIVATE).edit().putString(PREF_TARGET_URI, uri.toString()).apply()
+    }
+
+    /** True once the user has exported or restored a backup at least once, i.e. autosave is
+     *  now writing to a file of their own choosing rather than just the best-effort fallback. */
+    fun hasTarget(ctx: Context): Boolean =
+        ctx.getSharedPreferences("sa_cfg", Context.MODE_PRIVATE).getString(PREF_TARGET_URI, null) != null
+
     /**
      * If this is a fresh install with no data of its own yet, and an autosave copy from a
      * previous install of this app is still sitting in the device's Downloads storage,
      * restores it and returns true. Meant to be called once at startup, before deciding
-     * whether to show onboarding.
+     * whether to show onboarding. This only ever finds the best-effort MediaStore copy —
+     * the user-picked file (the reliable one) needs one tap to pick again after a
+     * reinstall, since Android revokes this app's permission to it when the app is
+     * uninstalled (the file itself is untouched; see [MainActivity.showFirstRunLanguagePicker]
+     * for that one-tap restore entry point).
      */
     fun restoreIfAvailable(ctx: Context): Boolean {
         val appCtx = ctx.applicationContext
@@ -59,15 +95,27 @@ object AutoBackup {
         val json = Backup.export(ctx).toString()
         val resolver = ctx.contentResolver
         val prefs = ctx.getSharedPreferences("sa_cfg", Context.MODE_PRIVATE)
-        val existing = prefs.getString(PREF_URI, null)?.let { runCatching { Uri.parse(it) }.getOrNull() }
 
+        // The reliable layer: a file the user picked by hand (export or restore). Try this first.
+        val target = prefs.getString(PREF_TARGET_URI, null)?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        if (target != null) {
+            val wrote = runCatching {
+                resolver.openOutputStream(target, "wt")?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                true
+            }.getOrDefault(false)
+            if (wrote) return
+            // Permission was revoked or the file is gone — fall through to the fallback below
+            // for this save, but keep the stored target: a future export/import will fix it.
+        }
+
+        // The best-effort fallback: the app's own MediaStore contribution.
+        val existing = prefs.getString(PREF_URI, null)?.let { runCatching { Uri.parse(it) }.getOrNull() }
         if (existing != null) {
             val wrote = runCatching {
                 resolver.openOutputStream(existing, "wt")?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
                 true
             }.getOrDefault(false)
             if (wrote) return
-            // The stored entry no longer exists (cleared storage, etc.) — fall through and recreate it.
         }
 
         val values = ContentValues().apply {
@@ -86,9 +134,10 @@ object AutoBackup {
     }
 
     /** A fresh install has no stored URI yet (SharedPreferences are gone too), so this
-     *  looks the file up by name and folder instead — Android keeps a MediaStore entry's
-     *  owning package by its package name, so a reinstalled app regains access to files it
-     *  created before, without needing any storage permission. */
+     *  looks the file up by name and folder instead — on many devices a reinstalled app
+     *  regains access to MediaStore entries it created before, by package name, without
+     *  needing any storage permission; where that's not the case, this simply finds nothing
+     *  and [restoreIfAvailable] returns false. */
     private fun findByName(ctx: Context): String? {
         val resolver = ctx.contentResolver
         val projection = arrayOf(MediaStore.Downloads._ID)

@@ -237,6 +237,9 @@ private val mapEn: Map<String, String> = mapOf(
     "أدخل هدفاً صحيحاً بالسعرات" to "Enter a valid calorie goal",
     "تم استعادة بياناتك السابقة تلقائياً" to "Your previous data was restored automatically",
     "بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر" to "Your data is continuously saved automatically on your device, even if you delete the app. Use the buttons below to save a copy somewhere of your choice or move it to another phone.",
+    "لديك نسخة محفوظة؟ استعدها الآن" to "Have a saved backup? Restore it now",
+    "بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق" to "Your data is automatically saved to the file you picked, and stays safe even if you delete the app",
+    "اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق" to "Tap \"Export\" once to choose where your data is saved — after that, every change is saved there automatically and stays safe even if you delete the app",
 )
 
 private val mapFr: Map<String, String> = mapOf(
@@ -365,6 +368,9 @@ private val mapFr: Map<String, String> = mapOf(
     "أدخل هدفاً صحيحاً بالسعرات" to "Entrez un objectif calorique valide",
     "تم استعادة بياناتك السابقة تلقائياً" to "Vos données précédentes ont été restaurées automatiquement",
     "بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر" to "Vos données sont enregistrées automatiquement et en continu sur votre appareil, même si vous supprimez l'application. Utilisez les boutons ci-dessous pour enregistrer une copie où vous le souhaitez ou la transférer vers un autre téléphone.",
+    "لديك نسخة محفوظة؟ استعدها الآن" to "Vous avez une sauvegarde ? Restaurez-la maintenant",
+    "بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق" to "Vos données sont automatiquement enregistrées dans le fichier que vous avez choisi, et restent intactes même si vous supprimez l'application",
+    "اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق" to "Appuyez une fois sur « Exporter » pour choisir où vos données seront enregistrées — ensuite, chaque modification y sera enregistrée automatiquement et restera intacte même si vous supprimez l'application",
 )
 
 private val mapEs: Map<String, String> = mapOf(
@@ -493,6 +499,9 @@ private val mapEs: Map<String, String> = mapOf(
     "أدخل هدفاً صحيحاً بالسعرات" to "Introduce un objetivo de calorías válido",
     "تم استعادة بياناتك السابقة تلقائياً" to "Tus datos anteriores se restauraron automáticamente",
     "بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر" to "Tus datos se guardan automática y continuamente en tu dispositivo, incluso si eliminas la aplicación. Usa los botones de abajo para guardar una copia donde prefieras o moverla a otro teléfono.",
+    "لديك نسخة محفوظة؟ استعدها الآن" to "¿Tienes una copia de seguridad? Restáurala ahora",
+    "بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق" to "Tus datos se guardan automáticamente en el archivo que elegiste, y permanecen a salvo incluso si eliminas la aplicación",
+    "اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق" to "Toca «Exportar» una vez para elegir dónde se guardan tus datos. Después, cada cambio se guardará allí automáticamente y permanecerá a salvo incluso si eliminas la aplicación",
 )
 
 private val mapHi: Map<String, String> = mapOf(
@@ -621,6 +630,9 @@ private val mapHi: Map<String, String> = mapOf(
     "أدخل هدفاً صحيحاً بالسعرات" to "एक सही कैलोरी लक्ष्य दर्ज करें",
     "تم استعادة بياناتك السابقة تلقائياً" to "आपका पिछला डेटा स्वचालित रूप से पुनर्स्थापित हो गया",
     "بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر" to "आपका डेटा लगातार और स्वचालित रूप से आपके डिवाइस पर सहेजा जाता है, भले ही आप ऐप हटा दें। नीचे दिए गए बटन का उपयोग करके कहीं भी एक प्रति सहेजें या इसे किसी अन्य फोन पर ले जाएं।",
+    "لديك نسخة محفوظة؟ استعدها الآن" to "क्या आपके पास सहेजा हुआ बैकअप है? अभी पुनर्स्थापित करें",
+    "بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق" to "आपका डेटा आपके द्वारा चुनी गई फ़ाइल में स्वचालित रूप से सहेजा जाता है, और ऐप हटाने पर भी सुरक्षित रहता है",
+    "اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق" to "अपने डेटा को सहेजने की जगह चुनने के लिए एक बार «निर्यात करें» पर टैप करें — उसके बाद हर बदलाव वहां स्वचालित रूप से सहेजा जाएगा और ऐप हटाने पर भी सुरक्षित रहेगा",
 )
 
 private val mapDe: Map<String, String> = mapOf(
@@ -749,6 +761,9 @@ private val mapDe: Map<String, String> = mapOf(
     "أدخل هدفاً صحيحاً بالسعرات" to "Gib ein gültiges Kalorienziel ein",
     "تم استعادة بياناتك السابقة تلقائياً" to "Deine vorherigen Daten wurden automatisch wiederhergestellt",
     "بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر" to "Deine Daten werden fortlaufend automatisch auf deinem Gerät gespeichert, selbst wenn du die App löschst. Nutze die Schaltflächen unten, um eine Kopie an einem Ort deiner Wahl zu speichern oder auf ein anderes Telefon zu übertragen.",
+    "لديك نسخة محفوظة؟ استعدها الآن" to "Hast du eine gespeicherte Sicherung? Jetzt wiederherstellen",
+    "بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق" to "Deine Daten werden automatisch in der von dir gewählten Datei gespeichert und bleiben auch beim Löschen der App erhalten",
+    "اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق" to "Tippe einmal auf „Exportieren“, um festzulegen, wo deine Daten gespeichert werden — danach wird jede Änderung dort automatisch gespeichert und bleibt auch beim Löschen der App erhalten",
 )
 
 private val mapIt: Map<String, String> = mapOf(
@@ -877,6 +892,9 @@ private val mapIt: Map<String, String> = mapOf(
     "أدخل هدفاً صحيحاً بالسعرات" to "Inserisci un obiettivo calorico valido",
     "تم استعادة بياناتك السابقة تلقائياً" to "I tuoi dati precedenti sono stati ripristinati automaticamente",
     "بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر" to "I tuoi dati vengono salvati automaticamente e in continuo sul tuo dispositivo, anche se elimini l'app. Usa i pulsanti qui sotto per salvarne una copia dove preferisci o trasferirla su un altro telefono.",
+    "لديك نسخة محفوظة؟ استعدها الآن" to "Hai un backup salvato? Ripristinalo ora",
+    "بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق" to "I tuoi dati vengono salvati automaticamente nel file che hai scelto e restano al sicuro anche se elimini l'app",
+    "اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق" to "Tocca «Esporta» una volta per scegliere dove salvare i tuoi dati — da quel momento ogni modifica verrà salvata lì automaticamente e resterà al sicuro anche se elimini l'app",
 )
 
 private val mapPt: Map<String, String> = mapOf(
@@ -1005,6 +1023,9 @@ private val mapPt: Map<String, String> = mapOf(
     "أدخل هدفاً صحيحاً بالسعرات" to "Insira uma meta de calorias válida",
     "تم استعادة بياناتك السابقة تلقائياً" to "Seus dados anteriores foram restaurados automaticamente",
     "بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر" to "Seus dados são salvos automaticamente e continuamente no seu dispositivo, mesmo se você excluir o aplicativo. Use os botões abaixo para salvar uma cópia onde preferir ou movê-la para outro celular.",
+    "لديك نسخة محفوظة؟ استعدها الآن" to "Tem um backup salvo? Restaure-o agora",
+    "بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق" to "Seus dados são salvos automaticamente no arquivo que você escolheu, e permanecem seguros mesmo se você excluir o aplicativo",
+    "اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق" to "Toque em «Exportar» uma vez para escolher onde seus dados serão salvos — depois disso, cada alteração será salva lá automaticamente e permanecerá segura mesmo se você excluir o aplicativo",
 )
 
 private val mapRu: Map<String, String> = mapOf(
@@ -1133,6 +1154,9 @@ private val mapRu: Map<String, String> = mapOf(
     "أدخل هدفاً صحيحاً بالسعرات" to "Введите корректную цель по калориям",
     "تم استعادة بياناتك السابقة تلقائياً" to "Ваши предыдущие данные были восстановлены автоматически",
     "بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر" to "Ваши данные непрерывно и автоматически сохраняются на вашем устройстве, даже если вы удалите приложение. Используйте кнопки ниже, чтобы сохранить копию в удобном месте или перенести её на другой телефон.",
+    "لديك نسخة محفوظة؟ استعدها الآن" to "У вас есть сохранённая резервная копия? Восстановите её сейчас",
+    "بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق" to "Ваши данные автоматически сохраняются в выбранном вами файле и остаются целыми, даже если вы удалите приложение",
+    "اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق" to "Нажмите «Экспортировать» один раз, чтобы выбрать, куда сохранять данные — после этого каждое изменение будет сохраняться туда автоматически и останется целым, даже если вы удалите приложение",
 )
 
 private val mapTr: Map<String, String> = mapOf(
@@ -1261,6 +1285,9 @@ private val mapTr: Map<String, String> = mapOf(
     "أدخل هدفاً صحيحاً بالسعرات" to "Geçerli bir kalori hedefi girin",
     "تم استعادة بياناتك السابقة تلقائياً" to "Önceki verileriniz otomatik olarak geri yüklendi",
     "بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر" to "Verileriniz, uygulamayı silseniz bile cihazınızda sürekli ve otomatik olarak kaydedilir. Bir kopyayı istediğiniz bir yere kaydetmek veya başka bir telefona taşımak için aşağıdaki düğmeleri kullanın.",
+    "لديك نسخة محفوظة؟ استعدها الآن" to "Kayıtlı bir yedeğin var mı? Şimdi geri yükle",
+    "بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق" to "Verilerin, seçtiğin dosyaya otomatik olarak kaydedilir ve uygulamayı silsen bile güvende kalır",
+    "اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق" to "Verilerinin nereye kaydedileceğini seçmek için bir kez «Dışa Aktar»a dokun — bundan sonra her değişiklik oraya otomatik olarak kaydedilir ve uygulamayı silsen bile güvende kalır",
 )
 
 private val mapUr: Map<String, String> = mapOf(
@@ -1389,6 +1416,9 @@ private val mapUr: Map<String, String> = mapOf(
     "أدخل هدفاً صحيحاً بالسعرات" to "ایک درست کیلوری ہدف درج کریں",
     "تم استعادة بياناتك السابقة تلقائياً" to "آپ کا پچھلا ڈیٹا خودکار طور پر بحال ہو گیا",
     "بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر" to "آپ کا ڈیٹا آپ کے آلے پر مسلسل خودکار طور پر محفوظ ہوتا ہے، چاہے آپ ایپ حذف کر دیں۔ نیچے دیے گئے بٹنوں کا استعمال کرتے ہوئے کسی بھی جگہ کاپی محفوظ کریں یا دوسرے فون پر منتقل کریں۔",
+    "لديك نسخة محفوظة؟ استعدها الآن" to "کیا آپ کے پاس محفوظ بیک اپ ہے؟ ابھی بحال کریں",
+    "بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق" to "آپ کا ڈیٹا آپ کی منتخب کردہ فائل میں خودکار طور پر محفوظ ہوتا ہے، اور ایپ حذف کرنے کے باوجود محفوظ رہتا ہے",
+    "اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق" to "اپنے ڈیٹا کو محفوظ کرنے کی جگہ منتخب کرنے کے لیے ایک بار «ایکسپورٹ» پر ٹیپ کریں — اس کے بعد ہر تبدیلی وہاں خودکار طور پر محفوظ ہو جائے گی اور ایپ حذف کرنے کے باوجود محفوظ رہے گی",
 )
 
 private val mapId: Map<String, String> = mapOf(
@@ -1517,6 +1547,9 @@ private val mapId: Map<String, String> = mapOf(
     "أدخل هدفاً صحيحاً بالسعرات" to "Masukkan target kalori yang valid",
     "تم استعادة بياناتك السابقة تلقائياً" to "Data sebelumnya kamu telah dipulihkan secara otomatis",
     "بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر" to "Data kamu terus disimpan secara otomatis di perangkatmu, bahkan jika kamu menghapus aplikasi ini. Gunakan tombol di bawah untuk menyimpan salinan di tempat pilihanmu atau memindahkannya ke ponsel lain.",
+    "لديك نسخة محفوظة؟ استعدها الآن" to "Punya cadangan tersimpan? Pulihkan sekarang",
+    "بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق" to "Data kamu disimpan secara otomatis ke file yang kamu pilih, dan tetap aman meskipun kamu menghapus aplikasi ini",
+    "اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق" to "Ketuk «Ekspor» sekali untuk memilih tempat penyimpanan datamu — setelah itu, setiap perubahan akan disimpan di sana secara otomatis dan tetap aman meskipun kamu menghapus aplikasi ini",
 )
 
 private val mapZh: Map<String, String> = mapOf(
@@ -1645,6 +1678,9 @@ private val mapZh: Map<String, String> = mapOf(
     "أدخل هدفاً صحيحاً بالسعرات" to "请输入有效的卡路里目标",
     "تم استعادة بياناتك السابقة تلقائياً" to "你之前的数据已自动恢复",
     "بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر" to "即使你删除了该应用，你的数据也会持续自动保存在你的设备上。使用下面的按钮将副本保存到你选择的位置，或转移到另一部手机。",
+    "لديك نسخة محفوظة؟ استعدها الآن" to "有保存的备份吗？立即恢复",
+    "بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق" to "你的数据会自动保存到你选择的文件中，即使删除应用也不会丢失",
+    "اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق" to "点击一次「导出」来选择数据的保存位置 — 之后每次更改都会自动保存到那里，即使删除应用也不会丢失",
 )
 
 private val mapJa: Map<String, String> = mapOf(
@@ -1773,6 +1809,9 @@ private val mapJa: Map<String, String> = mapOf(
     "أدخل هدفاً صحيحاً بالسعرات" to "有効なカロリー目標を入力してください",
     "تم استعادة بياناتك السابقة تلقائياً" to "以前のデータが自動的に復元されました",
     "بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر" to "アプリを削除しても、データは端末に自動的に継続保存されます。下のボタンを使って、好きな場所にコピーを保存したり、別の端末に移動したりできます。",
+    "لديك نسخة محفوظة؟ استعدها الآن" to "保存したバックアップがありますか？今すぐ復元",
+    "بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق" to "データは選択したファイルに自動的に保存され、アプリを削除しても安全に保たれます",
+    "اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق" to "一度「エクスポート」をタップしてデータの保存先を選んでください — その後は変更があるたびに自動的にそこへ保存され、アプリを削除しても安全に保たれます",
 )
 
 private val mapKo: Map<String, String> = mapOf(
@@ -1901,4 +1940,7 @@ private val mapKo: Map<String, String> = mapOf(
     "أدخل هدفاً صحيحاً بالسعرات" to "올바른 칼로리 목표를 입력하세요",
     "تم استعادة بياناتك السابقة تلقائياً" to "이전 데이터가 자동으로 복원되었습니다",
     "بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر" to "앱을 삭제해도 데이터는 기기에 계속 자동으로 저장됩니다. 아래 버튼을 사용해 원하는 곳에 사본을 저장하거나 다른 휴대폰으로 옮기세요.",
+    "لديك نسخة محفوظة؟ استعدها الآن" to "저장된 백업이 있나요? 지금 복원하기",
+    "بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق" to "데이터는 선택한 파일에 자동으로 저장되며, 앱을 삭제해도 안전하게 유지됩니다",
+    "اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق" to "«내보내기»를 한 번 눌러 데이터를 저장할 위치를 선택하세요 — 이후에는 변경 사항이 자동으로 그곳에 저장되며, 앱을 삭제해도 안전하게 유지됩니다",
 )

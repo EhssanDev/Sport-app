@@ -150,6 +150,16 @@ class MainActivity : Activity() {
             col.addView(btn, lin(MATCH, WRAP).also { it.topMargin = dp(10) })
         }
 
+        // Reinstalled the app and already have a backup file (exported earlier, or restored
+        // from once before)? One tap here restores everything and makes that file the
+        // ongoing autosave target again — no account, no login, just picking the file.
+        val restoreLink = label(L.t("لديك نسخة محفوظة؟ استعدها الآن"), 13.5f, cOnSurfaceVariant, true)
+        restoreLink.gravity = Gravity.CENTER
+        restoreLink.setPadding(dp(12), dp(10), dp(12), dp(10))
+        rippleBg(restoreLink)
+        restoreLink.setOnClickListener { launchImportPicker() }
+        col.addView(restoreLink, lin(MATCH, WRAP).also { it.topMargin = dp(18) })
+
         scroll.addView(col)
         rootView.removeAllViews()
         rootView.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -1547,7 +1557,11 @@ class MainActivity : Activity() {
         )), lin(MATCH, WRAP))
 
         col.addView(sectionHeader("النسخ الاحتياطي"))
-        col.addView(label(L.t("بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر"), 12.5f, cOnSurfaceVariant).also {
+        val backupDesc = if (AutoBackup.hasTarget(this))
+            L.t("بياناتك تُحفظ تلقائياً في الملف الذي اخترته، وتبقى محفوظة حتى لو حذفت التطبيق")
+        else
+            L.t("اضغط «تصدير» مرة واحدة لتحديد مكان حفظ بياناتك — بعدها تُحفظ كل التغييرات هناك تلقائياً وتبقى محفوظة حتى لو حذفت التطبيق")
+        col.addView(label(backupDesc, 12.5f, cOnSurfaceVariant).also {
             it.setPadding(dp(4), 0, dp(4), dp(10))
         })
         val backupRow = LinearLayout(this)
@@ -1683,6 +1697,7 @@ class MainActivity : Activity() {
             intent.addCategory(Intent.CATEGORY_OPENABLE)
             intent.type = "application/json"
             intent.putExtra(Intent.EXTRA_TITLE, "caleasy_backup_${todayKey()}.json")
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
             @Suppress("DEPRECATION")
             startActivityForResult(intent, REQ_BACKUP_EXPORT)
         } catch (e: Exception) {
@@ -1694,19 +1709,27 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(L.t("استيراد نسخة احتياطية"))
             .setMessage(L.t("سيتم استبدال كل بياناتك الحالية بالنسخة المستوردة. متابعة؟"))
-            .setPositiveButton(L.t("متابعة")) { _, _ ->
-                try {
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    intent.addCategory(Intent.CATEGORY_OPENABLE)
-                    intent.type = "*/*"
-                    @Suppress("DEPRECATION")
-                    startActivityForResult(intent, REQ_BACKUP_IMPORT)
-                } catch (e: Exception) {
-                    toast(L.t("تعذّر إنشاء النسخة الاحتياطية"))
-                }
-            }
+            .setPositiveButton(L.t("متابعة")) { _, _ -> launchImportPicker() }
             .setNegativeButton(L.t("إلغاء"), null)
             .show()
+    }
+
+    /** Opens the system file picker to choose a backup JSON file to restore — shared by the
+     *  Settings "استيراد نسخة احتياطية" button (behind a confirmation, since it replaces
+     *  existing data) and the first-run "لديك نسخة محفوظة؟" link (no confirmation needed,
+     *  since a fresh install has nothing to lose). Requests a persistable permission so this
+     *  same file can become the ongoing autosave target — see [AutoBackup.setTarget]. */
+    private fun launchImportPicker() {
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            intent.addCategory(Intent.CATEGORY_OPENABLE)
+            intent.type = "*/*"
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_BACKUP_IMPORT)
+        } catch (e: Exception) {
+            toast(L.t("تعذّر إنشاء النسخة الاحتياطية"))
+        }
     }
 
     private fun writeBackupTo(uri: Uri) {
@@ -1715,6 +1738,7 @@ class MainActivity : Activity() {
             contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(json.toString().toByteArray(Charsets.UTF_8))
             }
+            AutoBackup.setTarget(this, uri)
             toast(L.t("تم إنشاء النسخة الاحتياطية"))
         } catch (e: Exception) {
             toast(L.t("تعذّر إنشاء النسخة الاحتياطية"))
@@ -1731,6 +1755,7 @@ class MainActivity : Activity() {
             val json = org.json.JSONObject(text)
             val ok = Backup.import(this, json)
             if (ok) {
+                AutoBackup.setTarget(this, uri)
                 toast(L.t("تم استيراد البيانات بنجاح"))
                 L.load(this)
                 Notif.update(this)
