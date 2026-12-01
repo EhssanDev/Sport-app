@@ -1701,7 +1701,7 @@ class MainActivity : Activity() {
             @Suppress("DEPRECATION")
             startActivityForResult(intent, REQ_BACKUP_EXPORT)
         } catch (e: Exception) {
-            toast(L.t("تعذّر إنشاء النسخة الاحتياطية"))
+            toast("${L.t("تعذّر إنشاء النسخة الاحتياطية")}: ${e.message}")
         }
     }
 
@@ -1721,14 +1721,21 @@ class MainActivity : Activity() {
      *  same file can become the ongoing autosave target — see [AutoBackup.setTarget]. */
     private fun launchImportPicker() {
         try {
+            // Only READ + PERSISTABLE are requested here — not WRITE. Some document
+            // providers (a file picked from certain cloud-synced or read-only sources)
+            // reject a write-permission request outright and fail the whole pick, even
+            // though all we need to *import* is read access. Whether this file can also
+            // become the silent autosave target (which does need write) is decided after
+            // the fact in AutoBackup.setTarget, with its own fallback if write isn't
+            // actually grantable.
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             intent.addCategory(Intent.CATEGORY_OPENABLE)
             intent.type = "*/*"
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
             @Suppress("DEPRECATION")
             startActivityForResult(intent, REQ_BACKUP_IMPORT)
         } catch (e: Exception) {
-            toast(L.t("تعذّر إنشاء النسخة الاحتياطية"))
+            toast("${L.t("تعذّر إنشاء النسخة الاحتياطية")}: ${e.message}")
         }
     }
 
@@ -1737,11 +1744,11 @@ class MainActivity : Activity() {
             val json = Backup.export(this)
             contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(json.toString().toByteArray(Charsets.UTF_8))
-            }
+            } ?: throw java.io.IOException("openOutputStream returned null")
             AutoBackup.setTarget(this, uri)
             toast(L.t("تم إنشاء النسخة الاحتياطية"))
         } catch (e: Exception) {
-            toast(L.t("تعذّر إنشاء النسخة الاحتياطية"))
+            toast("${L.t("تعذّر إنشاء النسخة الاحتياطية")}: ${e.message}")
         }
     }
 
@@ -1749,13 +1756,15 @@ class MainActivity : Activity() {
         try {
             val text = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
             if (text == null) {
-                toast(L.t("فشل استيراد الملف — تأكد أنه نسخة احتياطية صحيحة"))
+                toast("${L.t("فشل استيراد الملف — تأكد أنه نسخة احتياطية صحيحة")}: openInputStream=null")
                 return
             }
             val json = org.json.JSONObject(text)
             val ok = Backup.import(this, json)
             if (ok) {
-                AutoBackup.setTarget(this, uri)
+                // Writing to this exact file is a separate, best-effort step: import must
+                // not be reported as failed just because this file turned out read-only.
+                runCatching { AutoBackup.setTarget(this, uri) }
                 toast(L.t("تم استيراد البيانات بنجاح"))
                 L.load(this)
                 Notif.update(this)
@@ -1765,7 +1774,7 @@ class MainActivity : Activity() {
                 toast(L.t("فشل استيراد الملف — تأكد أنه نسخة احتياطية صحيحة"))
             }
         } catch (e: Exception) {
-            toast(L.t("فشل استيراد الملف — تأكد أنه نسخة احتياطية صحيحة"))
+            toast("${L.t("فشل استيراد الملف — تأكد أنه نسخة احتياطية صحيحة")}: ${e.message}")
         }
     }
 }
