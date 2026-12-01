@@ -139,5 +139,15 @@ object L {
         "أدخل كمية صحيحة بالغرام" to "Enter a valid amount in grams",
         "مراجعة المسح" to "Review scan",
         "متابعة" to "Continue",
+
+        "امسح المنتج" to "Scan product",
+        "امسح الباركود (الأسرع)" to "Scan barcode (fastest)",
+        "امسح ملصق المكونات" to "Scan ingredients label",
+        "لم يتم العثور على باركود — جرّب مسح ملصق المكونات بدلاً من ذلك" to "No barcode found — try scanning the ingredients label instead",
+        "جارِ البحث عن المنتج…" to "Looking up the product…",
+        "لم يتم إيجاد بيانات لهذا المنتج — أدخلها يدوياً أو جرّب مسح الملصق" to "No data found for this product — enter it manually or try scanning the label",
+        "سعرات بسرعة" to "Quick calories",
+        "ملاحظة (اختياري)" to "Note (optional)",
+        "مثلاً: وجبة خفيفة" to "e.g. a snack",
     )
 }

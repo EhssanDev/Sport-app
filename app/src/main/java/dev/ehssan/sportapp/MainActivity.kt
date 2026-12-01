@@ -40,6 +40,7 @@ private const val REQ_CAMERA_PERM = 81
 private const val REQ_PHOTO_CAMERA = 82
 private const val REQ_PHOTO_GALLERY = 83
 private const val REQ_SCAN_LABEL = 84
+private const val REQ_SCAN_BARCODE = 85
 
 private fun dateKey(c: Calendar): String = DATE_FMT.format(c.time)
 private fun todayKey(): String = dateKey(Calendar.getInstance())
@@ -56,6 +57,7 @@ class MainActivity : Activity() {
     private var pendingCaptureFile: File? = null
     private var onPhotoPicked: ((String) -> Unit)? = null
     private var onLabelScanned: ((ScannedNutrition?, String) -> Unit)? = null
+    private var onBarcodeScanned: ((String?, String) -> Unit)? = null
     private var pendingCameraAction: (() -> Unit)? = null
 
     // ---------- colors ----------
@@ -185,6 +187,23 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun launchCameraForBarcode(onDone: (String?, String) -> Unit) {
+        if (!ensureCameraPermission({ launchCameraForBarcode(onDone) })) return
+        try {
+            val file = PhotoStore.newFile(this)
+            pendingCaptureFile = file
+            onBarcodeScanned = onDone
+            val uri = PhotoStore.uriFor(this, file)
+            val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+            intent.putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_SCAN_BARCODE)
+        } catch (e: Exception) {
+            toast(L.t("تعذّر فتح الكاميرا"))
+        }
+    }
+
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -219,6 +238,23 @@ class MainActivity : Activity() {
                     val bmp = PhotoStore.loadThumbnail(this, file.name, 1600)
                     if (bmp != null) {
                         Scan.recognize(bmp) { nutrition -> cb?.invoke(nutrition, file.name) }
+                    } else {
+                        cb?.invoke(null, file.name)
+                    }
+                } else {
+                    cb?.invoke(null, "")
+                }
+            }
+            REQ_SCAN_BARCODE -> {
+                val file = pendingCaptureFile
+                pendingCaptureFile = null
+                val cb = onBarcodeScanned
+                onBarcodeScanned = null
+                if (resultCode == RESULT_OK && file != null && file.exists()) {
+                    PhotoStore.shrinkInPlace(file)
+                    val bmp = PhotoStore.loadThumbnail(this, file.name, 1600)
+                    if (bmp != null) {
+                        Scan.recognizeBarcode(bmp) { barcode -> cb?.invoke(barcode, file.name) }
                     } else {
                         cb?.invoke(null, file.name)
                     }
@@ -756,7 +792,11 @@ class MainActivity : Activity() {
             col.addView(hs, lin(MATCH, WRAP).also { it.topMargin = dp(4) })
         }
 
-        col.addView(primary("أضف طعام") { showAddFood(date) }, lin(MATCH, WRAP).also { it.topMargin = dp(16) })
+        val addRow = LinearLayout(this)
+        addRow.orientation = LinearLayout.HORIZONTAL
+        addRow.addView(primary("أضف طعام") { showAddFood(date) }, lin(0, WRAP, 1f).also { it.marginEnd = dp(8) })
+        addRow.addView(secondary("⚡ ${L.t("سعرات بسرعة")}") { showQuickAddCalories(date) }, lin(0, WRAP, 1f))
+        col.addView(addRow, lin(MATCH, WRAP).also { it.topMargin = dp(16) })
 
         val items = db.foodForDate(date)
         if (items.isEmpty()) {
@@ -777,7 +817,12 @@ class MainActivity : Activity() {
                 val del = icon(R.drawable.ic_trash, 18, cOnSurfaceMuted)
                 del.setPadding(dp(6), dp(6), dp(6), dp(6))
                 rippleBg(del)
-                del.setOnClickListener { PhotoStore.delete(this, f.photo); db.deleteFood(f.id); refresh?.invoke() }
+                del.setOnClickListener {
+                    val photo = f.photo
+                    db.deleteFood(f.id)
+                    if (photo != null && !db.photoStillUsed(photo)) PhotoStore.delete(this, photo)
+                    refresh?.invoke()
+                }
                 row.addView(del, lin(dp(30), dp(30)))
                 row as View
             }
@@ -829,6 +874,34 @@ class MainActivity : Activity() {
         col.addView(row, lin(MATCH, WRAP).also { it.topMargin = dp(4) })
     }
 
+    /** A minimal entry point for when the user just wants to log a number of calories
+     *  quickly, without naming a food or filling in macros. */
+    private fun showQuickAddCalories(date: String) {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(20), dp(16), dp(20), dp(8))
+
+        col.addView(fieldLabel("السعرات"))
+        val calE = numberInput("السعرات", "")
+        col.addView(calE, lin(MATCH, WRAP))
+
+        col.addView(fieldLabel("ملاحظة (اختياري)"))
+        val noteE = numberInput("مثلاً: وجبة خفيفة", "").also { it.inputType = InputType.TYPE_CLASS_TEXT }
+        col.addView(noteE, lin(MATCH, WRAP))
+
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("سعرات بسرعة"))
+            .setView(col)
+            .setPositiveButton(L.t("حفظ")) { _, _ ->
+                val cal = calE.text.toString().toIntOrNull() ?: return@setPositiveButton
+                val note = noteE.text.toString().trim()
+                db.addFood(date, note.ifBlank { L.t("سعرات بسرعة") }, cal, 0f, 0f, 0f)
+                refresh?.invoke()
+            }
+            .setNegativeButton(L.t("إلغاء"), null)
+            .show()
+    }
+
     private class PrefillFood(val name: String = "", val calories: Int, val protein: Float, val carbs: Float, val fat: Float, val photo: String?)
 
     private fun showAddFood(date: String, prefill: PrefillFood? = null) {
@@ -863,9 +936,9 @@ class MainActivity : Activity() {
         rippleBg(photoBox)
         photoBox.setOnClickListener { choosePhotoSource { path -> applyPhoto(path) } }
 
-        val scanBtn = secondary("📷 ${L.t("مسح الملصق الغذائي")}") {
+        val scanBtn = secondary("📷 ${L.t("امسح المنتج")}") {
             dialog.dismiss()
-            startScanFlow(date)
+            showScanChooser(date)
         }
 
         val photoRow = LinearLayout(this)
@@ -921,6 +994,43 @@ class MainActivity : Activity() {
         else String.format(Locale.US, "%.1f", rounded)
     }
 
+    private fun showScanChooser(date: String) {
+        val options = arrayOf(L.t("امسح الباركود (الأسرع)"), L.t("امسح ملصق المكونات"))
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("امسح المنتج"))
+            .setItems(options) { _, which ->
+                if (which == 0) startBarcodeScanFlow(date) else startScanFlow(date)
+            }
+            .show()
+    }
+
+    private fun startBarcodeScanFlow(date: String) {
+        launchCameraForBarcode { barcode, photoName ->
+            if (barcode == null) {
+                if (photoName.isNotBlank()) toast(L.t("لم يتم العثور على باركود — جرّب مسح ملصق المكونات بدلاً من ذلك"))
+                showAddFood(date, prefill = if (photoName.isNotBlank()) PrefillFood(calories = 0, protein = 0f, carbs = 0f, fat = 0f, photo = photoName) else null)
+                return@launchCameraForBarcode
+            }
+            toast(L.t("جارِ البحث عن المنتج…"))
+            ProductLookup.lookup(barcode) { nutrition, productName ->
+                runOnUiThread {
+                    if (nutrition == null) {
+                        toast(L.t("لم يتم إيجاد بيانات لهذا المنتج — أدخلها يدوياً أو جرّب مسح الملصق"))
+                        showAddFood(
+                            date,
+                            prefill = PrefillFood(
+                                name = productName ?: "", calories = 0, protein = 0f, carbs = 0f, fat = 0f,
+                                photo = photoName.ifBlank { null },
+                            ),
+                        )
+                    } else {
+                        showScanReview(nutrition, photoName, date, productName)
+                    }
+                }
+            }
+        }
+    }
+
     private fun startScanFlow(date: String) {
         launchCameraForScan { nutrition, photoName ->
             if (nutrition == null) {
@@ -932,7 +1042,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun showScanReview(nutrition: ScannedNutrition, photoName: String, date: String) {
+    private fun showScanReview(nutrition: ScannedNutrition, photoName: String, date: String, productName: String? = null) {
         val scroll = ScrollView(this)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
@@ -977,6 +1087,7 @@ class MainActivity : Activity() {
                 showAddFood(
                     date,
                     prefill = PrefillFood(
+                        name = productName ?: "",
                         calories = Math.round(per100kcal * factor),
                         protein = per100p * factor,
                         carbs = per100c * factor,
@@ -1285,7 +1396,12 @@ class MainActivity : Activity() {
                 val del = icon(R.drawable.ic_trash, 18, cOnSurfaceMuted)
                 del.setPadding(dp(6), dp(6), dp(6), dp(6))
                 rippleBg(del)
-                del.setOnClickListener { PhotoStore.delete(this, f.photo); db.deleteFavorite(f.id); refresh?.invoke() }
+                del.setOnClickListener {
+                    val photo = f.photo
+                    db.deleteFavorite(f.id)
+                    if (photo != null && !db.photoStillUsed(photo)) PhotoStore.delete(this, photo)
+                    refresh?.invoke()
+                }
                 row.addView(del, lin(dp(30), dp(30)))
                 row as View
             }), lin(MATCH, WRAP))

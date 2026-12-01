@@ -72,6 +72,17 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 4) {
         return null
     }
 
+    /** True if any food or favorite row still references this photo filename. The same photo is
+     *  often saved on both a food entry and its favorite twin, so a row's file is only safe to
+     *  delete from disk once nothing else points at it. */
+    fun photoStillUsed(photo: String): Boolean {
+        val c1 = readableDatabase.query("food", arrayOf("id"), "photo=?", arrayOf(photo), null, null, null, "1")
+        c1.use { if (it.moveToFirst()) return true }
+        val c2 = readableDatabase.query("favorites", arrayOf("id"), "photo=?", arrayOf(photo), null, null, null, "1")
+        c2.use { if (it.moveToFirst()) return true }
+        return false
+    }
+
     fun deleteFood(id: Long) {
         writableDatabase.delete("food", "id=?", arrayOf(id.toString()))
     }
