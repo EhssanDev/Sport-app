@@ -121,5 +121,23 @@ object L {
         "إضافة ويدجت السعرات المتبقية" to "Add the remaining-calories widget",
         "أضف الويدجت يدوياً من شاشة الهاتف الرئيسية" to "Add the widget manually from your home screen",
         "تعذّرت إضافة الويدجت" to "Couldn't add the widget",
+
+        "مسح الملصق الغذائي" to "Scan nutrition label",
+        "صورة الطبق" to "Food photo",
+        "التقط صورة" to "Take a photo",
+        "من المعرض" to "From gallery",
+        "نحتاج إذن الكاميرا لهذه الميزة" to "This feature needs camera permission",
+        "تعذّر فتح الكاميرا" to "Couldn't open the camera",
+        "تعذّر فتح المعرض" to "Couldn't open the gallery",
+        "تعذّر استيراد الصورة" to "Couldn't import the photo",
+        "تعذّر قراءة الملصق — أدخل القيم يدوياً" to "Couldn't read the label — enter the values manually",
+        "القيم لكل 100 غ تقريباً — راجعها وعدّلها إذا احتجت" to "Approximate values per 100g — review and adjust if needed",
+        "سعرات / 100غ" to "Calories / 100g",
+        "لكل 100 غرام" to "Per 100 grams",
+        "كم غرام أكلت؟" to "How many grams did you eat?",
+        "الكمية بالغرام" to "Amount in grams",
+        "أدخل كمية صحيحة بالغرام" to "Enter a valid amount in grams",
+        "مراجعة المسح" to "Review scan",
+        "متابعة" to "Continue",
     )
 }

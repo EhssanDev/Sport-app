@@ -5,19 +5,19 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-data class Food(val id: Long, val date: String, val name: String, val calories: Int, val protein: Float, val carbs: Float, val fat: Float, val time: Long)
+data class Food(val id: Long, val date: String, val name: String, val calories: Int, val protein: Float, val carbs: Float, val fat: Float, val time: Long, val photo: String? = null)
 data class Totals(val calories: Int, val protein: Float, val carbs: Float, val fat: Float)
 data class JournalEntry(val date: String, val text: String, val updated: Long)
-data class Favorite(val id: Long, val name: String, val calories: Int, val protein: Float, val carbs: Float, val fat: Float)
+data class Favorite(val id: Long, val name: String, val calories: Int, val protein: Float, val carbs: Float, val fat: Float, val photo: String? = null)
 data class WeightEntry(val date: String, val kg: Float, val time: Long)
 
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 3) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE food (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, " +
                 "name TEXT NOT NULL, calories INTEGER NOT NULL, protein REAL NOT NULL, carbs REAL NOT NULL, " +
-                "fat REAL NOT NULL, time INTEGER NOT NULL)"
+                "fat REAL NOT NULL, time INTEGER NOT NULL, photo TEXT)"
         )
         db.execSQL("CREATE INDEX idx_food_date ON food(date)")
         db.execSQL(
@@ -30,13 +30,17 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 3) {
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createFavorites(db)
         if (oldVersion < 3) createWeightLog(db)
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE food ADD COLUMN photo TEXT")
+            db.execSQL("ALTER TABLE favorites ADD COLUMN photo TEXT")
+        }
     }
 
     private fun createFavorites(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS favorites (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, " +
                 "calories INTEGER NOT NULL, protein REAL NOT NULL, carbs REAL NOT NULL, fat REAL NOT NULL, " +
-                "added INTEGER NOT NULL)"
+                "added INTEGER NOT NULL, photo TEXT)"
         )
     }
 
@@ -48,7 +52,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 3) {
 
     // ---------- food ----------
 
-    fun addFood(date: String, name: String, calories: Int, protein: Float, carbs: Float, fat: Float): Long {
+    fun addFood(date: String, name: String, calories: Int, protein: Float, carbs: Float, fat: Float, photo: String? = null): Long {
         val cv = ContentValues()
         cv.put("date", date)
         cv.put("name", name)
@@ -57,7 +61,15 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 3) {
         cv.put("carbs", carbs)
         cv.put("fat", fat)
         cv.put("time", System.currentTimeMillis())
+        cv.put("photo", photo)
         return writableDatabase.insert("food", null, cv)
+    }
+
+    /** The photo filename of a food row, if any — needed so deleteFood can also remove the file. */
+    fun foodPhoto(id: Long): String? {
+        val c = readableDatabase.query("food", arrayOf("photo"), "id=?", arrayOf(id.toString()), null, null, null)
+        c.use { if (it.moveToFirst()) return it.getString(0) }
+        return null
     }
 
     fun deleteFood(id: Long) {
@@ -67,7 +79,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 3) {
     fun foodForDate(date: String): List<Food> {
         val out = ArrayList<Food>()
         val c = readableDatabase.query(
-            "food", arrayOf("id", "date", "name", "calories", "protein", "carbs", "fat", "time"),
+            "food", arrayOf("id", "date", "name", "calories", "protein", "carbs", "fat", "time", "photo"),
             "date=?", arrayOf(date), null, null, "time ASC"
         )
         c.use {
@@ -75,7 +87,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 3) {
                 out.add(
                     Food(
                         it.getLong(0), it.getString(1), it.getString(2), it.getInt(3),
-                        it.getFloat(4), it.getFloat(5), it.getFloat(6), it.getLong(7)
+                        it.getFloat(4), it.getFloat(5), it.getFloat(6), it.getLong(7), it.getString(8)
                     )
                 )
             }
@@ -154,7 +166,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 3) {
 
     // ---------- favorites (foods eaten regularly, added once then one-tap every day) ----------
 
-    fun addFavorite(name: String, calories: Int, protein: Float, carbs: Float, fat: Float): Long {
+    fun addFavorite(name: String, calories: Int, protein: Float, carbs: Float, fat: Float, photo: String? = null): Long {
         val cv = ContentValues()
         cv.put("name", name)
         cv.put("calories", calories)
@@ -162,7 +174,14 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 3) {
         cv.put("carbs", carbs)
         cv.put("fat", fat)
         cv.put("added", System.currentTimeMillis())
+        cv.put("photo", photo)
         return writableDatabase.insert("favorites", null, cv)
+    }
+
+    fun favoritePhoto(id: Long): String? {
+        val c = readableDatabase.query("favorites", arrayOf("photo"), "id=?", arrayOf(id.toString()), null, null, null)
+        c.use { if (it.moveToFirst()) return it.getString(0) }
+        return null
     }
 
     fun deleteFavorite(id: Long) {
@@ -172,12 +191,12 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 3) {
     fun favoritesAll(): List<Favorite> {
         val out = ArrayList<Favorite>()
         val c = readableDatabase.query(
-            "favorites", arrayOf("id", "name", "calories", "protein", "carbs", "fat"),
+            "favorites", arrayOf("id", "name", "calories", "protein", "carbs", "fat", "photo"),
             null, null, null, null, "added ASC"
         )
         c.use {
             while (it.moveToNext()) {
-                out.add(Favorite(it.getLong(0), it.getString(1), it.getInt(2), it.getFloat(3), it.getFloat(4), it.getFloat(5)))
+                out.add(Favorite(it.getLong(0), it.getString(1), it.getInt(2), it.getFloat(3), it.getFloat(4), it.getFloat(5), it.getString(6)))
             }
         }
         return out
@@ -185,10 +204,10 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 3) {
 
     fun favorite(id: Long): Favorite? {
         val c = readableDatabase.query(
-            "favorites", arrayOf("id", "name", "calories", "protein", "carbs", "fat"),
+            "favorites", arrayOf("id", "name", "calories", "protein", "carbs", "fat", "photo"),
             "id=?", arrayOf(id.toString()), null, null, null
         )
-        c.use { if (it.moveToFirst()) return Favorite(it.getLong(0), it.getString(1), it.getInt(2), it.getFloat(3), it.getFloat(4), it.getFloat(5)) }
+        c.use { if (it.moveToFirst()) return Favorite(it.getLong(0), it.getString(1), it.getInt(2), it.getFloat(3), it.getFloat(4), it.getFloat(5), it.getString(6)) }
         return null
     }
 

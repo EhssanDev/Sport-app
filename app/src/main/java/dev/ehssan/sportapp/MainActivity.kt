@@ -2,11 +2,15 @@ package dev.ehssan.sportapp
 
 import android.app.AlertDialog
 import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -23,6 +27,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.card.MaterialCardView
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -30,6 +35,11 @@ import java.util.Locale
 private const val MATCH = MATCH_PARENT
 private const val WRAP = WRAP_CONTENT
 private val DATE_FMT = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+
+private const val REQ_CAMERA_PERM = 81
+private const val REQ_PHOTO_CAMERA = 82
+private const val REQ_PHOTO_GALLERY = 83
+private const val REQ_SCAN_LABEL = 84
 
 private fun dateKey(c: Calendar): String = DATE_FMT.format(c.time)
 private fun todayKey(): String = dateKey(Calendar.getInstance())
@@ -41,6 +51,12 @@ class MainActivity : Activity() {
     private var tab = 0 // 0 today, 1 journal, 2 weight, 3 settings
     private var viewDate: Calendar = Calendar.getInstance()
     private var refresh: (() -> Unit)? = null
+
+    // ---------- photo capture / gallery pick / label scan plumbing ----------
+    private var pendingCaptureFile: File? = null
+    private var onPhotoPicked: ((String) -> Unit)? = null
+    private var onLabelScanned: ((ScannedNutrition?, String) -> Unit)? = null
+    private var pendingCameraAction: (() -> Unit)? = null
 
     // ---------- colors ----------
     private val cPrimary by lazy { color(R.color.primary) }
@@ -85,6 +101,131 @@ class MainActivity : Activity() {
         ) {
             @Suppress("DEPRECATION")
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 71)
+        }
+    }
+
+    // ---------- photo capture / gallery / label scan ----------
+
+    private fun ensureCameraPermission(andThen: () -> Unit): Boolean {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            return true
+        }
+        pendingCameraAction = andThen
+        @Suppress("DEPRECATION")
+        requestPermissions(arrayOf(android.Manifest.permission.CAMERA), REQ_CAMERA_PERM)
+        return false
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_CAMERA_PERM) {
+            val action = pendingCameraAction
+            pendingCameraAction = null
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                action?.invoke()
+            } else {
+                toast(L.t("نحتاج إذن الكاميرا لهذه الميزة"))
+            }
+        }
+    }
+
+    private fun choosePhotoSource(onDone: (String) -> Unit) {
+        val options = arrayOf(L.t("التقط صورة"), L.t("من المعرض"))
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("صورة الطبق"))
+            .setItems(options) { _, which ->
+                if (which == 0) launchCameraForFoodPhoto(onDone) else launchGalleryForFoodPhoto(onDone)
+            }
+            .show()
+    }
+
+    private fun launchCameraForFoodPhoto(onDone: (String) -> Unit) {
+        if (!ensureCameraPermission({ launchCameraForFoodPhoto(onDone) })) return
+        try {
+            val file = PhotoStore.newFile(this)
+            pendingCaptureFile = file
+            onPhotoPicked = onDone
+            val uri = PhotoStore.uriFor(this, file)
+            val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+            intent.putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_PHOTO_CAMERA)
+        } catch (e: Exception) {
+            toast(L.t("تعذّر فتح الكاميرا"))
+        }
+    }
+
+    private fun launchGalleryForFoodPhoto(onDone: (String) -> Unit) {
+        onPhotoPicked = onDone
+        try {
+            val intent = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_PHOTO_GALLERY)
+        } catch (e: Exception) {
+            toast(L.t("تعذّر فتح المعرض"))
+        }
+    }
+
+    private fun launchCameraForScan(onDone: (ScannedNutrition?, String) -> Unit) {
+        if (!ensureCameraPermission({ launchCameraForScan(onDone) })) return
+        try {
+            val file = PhotoStore.newFile(this)
+            pendingCaptureFile = file
+            onLabelScanned = onDone
+            val uri = PhotoStore.uriFor(this, file)
+            val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+            intent.putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_SCAN_LABEL)
+        } catch (e: Exception) {
+            toast(L.t("تعذّر فتح الكاميرا"))
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        when (requestCode) {
+            REQ_PHOTO_CAMERA -> {
+                val file = pendingCaptureFile
+                pendingCaptureFile = null
+                val cb = onPhotoPicked
+                onPhotoPicked = null
+                if (resultCode == RESULT_OK && file != null && file.exists()) {
+                    PhotoStore.shrinkInPlace(file)
+                    cb?.invoke(file.name)
+                }
+            }
+            REQ_PHOTO_GALLERY -> {
+                val cb = onPhotoPicked
+                onPhotoPicked = null
+                val uri: Uri? = data?.data
+                if (resultCode == RESULT_OK && uri != null) {
+                    val saved = PhotoStore.importFromUri(this, uri)
+                    if (saved != null) cb?.invoke(saved)
+                    else toast(L.t("تعذّر استيراد الصورة"))
+                }
+            }
+            REQ_SCAN_LABEL -> {
+                val file = pendingCaptureFile
+                pendingCaptureFile = null
+                val cb = onLabelScanned
+                onLabelScanned = null
+                if (resultCode == RESULT_OK && file != null && file.exists()) {
+                    PhotoStore.shrinkInPlace(file)
+                    val bmp = PhotoStore.loadThumbnail(this, file.name, 1600)
+                    if (bmp != null) {
+                        Scan.recognize(bmp) { nutrition -> cb?.invoke(nutrition, file.name) }
+                    } else {
+                        cb?.invoke(null, file.name)
+                    }
+                } else {
+                    cb?.invoke(null, "")
+                }
+            }
         }
     }
 
@@ -133,6 +274,24 @@ class MainActivity : Activity() {
         iv.imageTintList = ColorStateList.valueOf(tint)
         iv.layoutParams = lin(dp(size), dp(size))
         return iv
+    }
+
+    /** A small rounded photo thumbnail for a food/favorite row, or a plate emoji placeholder when there's no photo. */
+    private fun thumbView(photo: String?, sizeDp: Int): View {
+        val bmp = if (photo != null) PhotoStore.loadThumbnail(this, photo, sizeDp * 2) else null
+        if (bmp != null) {
+            val iv = ImageView(this)
+            iv.scaleType = ImageView.ScaleType.CENTER_CROP
+            iv.setImageBitmap(bmp)
+            iv.background = rounded(cSurfaceVariant, sizeDp / 2)
+            iv.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            iv.clipToOutline = true
+            return iv
+        }
+        val placeholder = label("🍽", sizeDp * 0.42f, cOnSurfaceMuted)
+        placeholder.gravity = Gravity.CENTER
+        placeholder.background = rounded(cSurfaceVariant, sizeDp / 2)
+        return placeholder
     }
 
     private fun divider(): View {
@@ -575,15 +734,23 @@ class MainActivity : Activity() {
             val row = LinearLayout(this)
             row.orientation = LinearLayout.HORIZONTAL
             for (f in favorites) {
-                val chip = label("${f.name} · ${f.calories}", 13f, cChipText, true)
-                chip.background = rounded(cChipBg, 16)
-                chip.setPadding(dp(12), dp(9), dp(12), dp(9))
-                rippleBg(chip)
-                chip.setOnClickListener {
-                    db.addFood(date, f.name, f.calories, f.protein, f.carbs, f.fat)
+                val card = LinearLayout(this)
+                card.orientation = LinearLayout.VERTICAL
+                card.gravity = Gravity.CENTER_HORIZONTAL
+                card.background = rounded(cChipBg, 14)
+                card.setPadding(dp(10), dp(10), dp(10), dp(9))
+                card.addView(thumbView(f.photo, 44), lin(dp(44), dp(44)))
+                val nameT = label(f.name, 12.5f, cChipText, true)
+                nameT.maxLines = 1
+                nameT.setPadding(0, dp(6), 0, 0)
+                card.addView(nameT, lin(dp(70), WRAP))
+                card.addView(label("${f.calories} ${L.t("سعرة")}", 11f, cChipText))
+                rippleBg(card)
+                card.setOnClickListener {
+                    db.addFood(date, f.name, f.calories, f.protein, f.carbs, f.fat, f.photo)
                     refresh?.invoke()
                 }
-                row.addView(chip, lin(WRAP, WRAP).also { it.marginEnd = dp(8) })
+                row.addView(card, lin(WRAP, WRAP).also { it.marginEnd = dp(8) })
             }
             hs.addView(row)
             col.addView(hs, lin(MATCH, WRAP).also { it.topMargin = dp(4) })
@@ -603,13 +770,14 @@ class MainActivity : Activity() {
                 val row = LinearLayout(this)
                 row.orientation = LinearLayout.HORIZONTAL
                 row.gravity = Gravity.CENTER_VERTICAL
-                row.setPadding(dp(16), dp(13), dp(16), dp(13))
+                row.setPadding(dp(16), dp(11), dp(16), dp(11))
+                row.addView(thumbView(f.photo, 40), lin(dp(40), dp(40)).also { it.marginEnd = dp(12) })
                 row.addView(label(f.name, 14.5f, cOnSurface), lin(0, WRAP, 1f))
                 row.addView(label("${f.calories} ${L.t("سعرة")}", 13f, cOnSurfaceVariant), lin(WRAP, WRAP).also { it.marginEnd = dp(10) })
                 val del = icon(R.drawable.ic_trash, 18, cOnSurfaceMuted)
                 del.setPadding(dp(6), dp(6), dp(6), dp(6))
                 rippleBg(del)
-                del.setOnClickListener { db.deleteFood(f.id); refresh?.invoke() }
+                del.setOnClickListener { PhotoStore.delete(this, f.photo); db.deleteFood(f.id); refresh?.invoke() }
                 row.addView(del, lin(dp(30), dp(30)))
                 row as View
             }
@@ -661,24 +829,64 @@ class MainActivity : Activity() {
         col.addView(row, lin(MATCH, WRAP).also { it.topMargin = dp(4) })
     }
 
-    private fun showAddFood(date: String) {
+    private class PrefillFood(val name: String = "", val calories: Int, val protein: Float, val carbs: Float, val fat: Float, val photo: String?)
+
+    private fun showAddFood(date: String, prefill: PrefillFood? = null) {
+        lateinit var dialog: AlertDialog
+
         val scroll = ScrollView(this)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(dp(20), dp(16), dp(20), dp(8))
 
-        val nameE = numberInput("اسم الطعام", "").also { it.inputType = InputType.TYPE_CLASS_TEXT }
+        var photoPath: String? = prefill?.photo
+
+        // photo + scan row
+        val photoBox = FrameLayout(this)
+        photoBox.background = rounded(cSurfaceVariant, 14)
+        val photoImg = ImageView(this)
+        photoImg.scaleType = ImageView.ScaleType.CENTER_CROP
+        photoBox.addView(photoImg, FrameLayout.LayoutParams(MATCH, MATCH))
+        val photoIcon = icon(R.drawable.ic_camera, 26, cOnSurfaceMuted)
+        photoBox.addView(photoIcon, FrameLayout.LayoutParams(WRAP, WRAP).also { it.gravity = Gravity.CENTER })
+        fun applyPhoto(path: String?) {
+            photoPath = path
+            if (path != null) {
+                photoImg.setImageBitmap(PhotoStore.loadThumbnail(this, path, 200))
+                photoIcon.visibility = View.GONE
+            } else {
+                photoImg.setImageDrawable(null)
+                photoIcon.visibility = View.VISIBLE
+            }
+        }
+        applyPhoto(photoPath)
+        rippleBg(photoBox)
+        photoBox.setOnClickListener { choosePhotoSource { path -> applyPhoto(path) } }
+
+        val scanBtn = secondary("📷 ${L.t("مسح الملصق الغذائي")}") {
+            dialog.dismiss()
+            startScanFlow(date)
+        }
+
+        val photoRow = LinearLayout(this)
+        photoRow.orientation = LinearLayout.HORIZONTAL
+        photoRow.gravity = Gravity.CENTER_VERTICAL
+        photoRow.addView(photoBox, lin(dp(72), dp(72)))
+        photoRow.addView(scanBtn, lin(0, WRAP, 1f).also { it.marginStart = dp(12) })
+        col.addView(photoRow, lin(MATCH, WRAP).also { it.bottomMargin = dp(12) })
+
+        val nameE = numberInput("اسم الطعام", prefill?.name ?: "").also { it.inputType = InputType.TYPE_CLASS_TEXT }
         col.addView(fieldLabel("اسم الطعام"))
         col.addView(nameE, lin(MATCH, WRAP))
 
-        val calE = numberInput("السعرات", "")
+        val calE = numberInput("السعرات", prefill?.calories?.toString() ?: "")
         col.addView(fieldLabel("السعرات"))
         col.addView(calE, lin(MATCH, WRAP))
 
         col.addView(sectionHeader("تفاصيل إضافية (اختياري)"))
-        val pE = numberInput("بروتين (غ)", "", true)
-        val cE = numberInput("كارب (غ)", "", true)
-        val fE = numberInput("دهون (غ)", "", true)
+        val pE = numberInput("بروتين (غ)", prefill?.protein?.let { formatMacro(it) } ?: "", true)
+        val cE = numberInput("كارب (غ)", prefill?.carbs?.let { formatMacro(it) } ?: "", true)
+        val fE = numberInput("دهون (غ)", prefill?.fat?.let { formatMacro(it) } ?: "", true)
         val macroRow = LinearLayout(this)
         macroRow.orientation = LinearLayout.HORIZONTAL
         for (e in listOf(pE, cE, fE)) macroRow.addView(e, lin(0, WRAP, 1f).also { it.marginEnd = dp(6) })
@@ -689,7 +897,7 @@ class MainActivity : Activity() {
             lin(MATCH, WRAP).also { it.topMargin = dp(14) })
 
         scroll.addView(col)
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(L.t("أضف طعام"))
             .setView(scroll)
             .setPositiveButton(L.t("حفظ")) { _, _ ->
@@ -698,9 +906,84 @@ class MainActivity : Activity() {
                 val p = pE.text.toString().toFloatOrNull() ?: 0f
                 val c = cE.text.toString().toFloatOrNull() ?: 0f
                 val f = fE.text.toString().toFloatOrNull() ?: 0f
-                db.addFood(date, name, cal, p, c, f)
-                if (saveFav) db.addFavorite(name, cal, p, c, f)
+                db.addFood(date, name, cal, p, c, f, photoPath)
+                if (saveFav) db.addFavorite(name, cal, p, c, f, photoPath)
                 refresh?.invoke()
+            }
+            .setNegativeButton(L.t("إلغاء"), null)
+            .show()
+    }
+
+    private fun formatMacro(v: Float): String {
+        if (v <= 0f) return ""
+        val rounded = Math.round(v * 10) / 10.0
+        return if (rounded == rounded.toLong().toDouble()) rounded.toLong().toString()
+        else String.format(Locale.US, "%.1f", rounded)
+    }
+
+    private fun startScanFlow(date: String) {
+        launchCameraForScan { nutrition, photoName ->
+            if (nutrition == null) {
+                if (photoName.isNotBlank()) toast(L.t("تعذّر قراءة الملصق — أدخل القيم يدوياً"))
+                showAddFood(date, prefill = if (photoName.isNotBlank()) PrefillFood(calories = 0, protein = 0f, carbs = 0f, fat = 0f, photo = photoName) else null)
+            } else {
+                showScanReview(nutrition, photoName, date)
+            }
+        }
+    }
+
+    private fun showScanReview(nutrition: ScannedNutrition, photoName: String, date: String) {
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(20), dp(12), dp(20), dp(8))
+
+        col.addView(label(L.t("القيم لكل 100 غ تقريباً — راجعها وعدّلها إذا احتجت"), 12f, cOnSurfaceVariant).also {
+            it.setPadding(0, 0, 0, dp(10))
+        })
+
+        col.addView(fieldLabel("سعرات / 100غ"))
+        val kcalE = numberInput("سعرات / 100غ", formatMacro(nutrition.kcalPer100).ifBlank { "0" })
+        col.addView(kcalE, lin(MATCH, WRAP))
+
+        col.addView(sectionHeader("لكل 100 غرام"))
+        val pE = numberInput("بروتين", formatMacro(nutrition.proteinPer100), true)
+        val cE = numberInput("كارب", formatMacro(nutrition.carbsPer100), true)
+        val fE = numberInput("دهون", formatMacro(nutrition.fatPer100), true)
+        val macroRow = LinearLayout(this)
+        macroRow.orientation = LinearLayout.HORIZONTAL
+        for (e in listOf(pE, cE, fE)) macroRow.addView(e, lin(0, WRAP, 1f).also { it.marginEnd = dp(6) })
+        col.addView(macroRow)
+
+        col.addView(fieldLabel("كم غرام أكلت؟"))
+        val gramsE = numberInput("الكمية بالغرام", "100", true)
+        col.addView(gramsE, lin(MATCH, WRAP))
+
+        scroll.addView(col)
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("مراجعة المسح"))
+            .setView(scroll)
+            .setPositiveButton(L.t("متابعة")) { _, _ ->
+                val grams = gramsE.text.toString().toFloatOrNull()
+                if (grams == null || grams <= 0f) {
+                    toast(L.t("أدخل كمية صحيحة بالغرام"))
+                    return@setPositiveButton
+                }
+                val factor = grams / 100f
+                val per100kcal = kcalE.text.toString().toFloatOrNull() ?: 0f
+                val per100p = pE.text.toString().toFloatOrNull() ?: 0f
+                val per100c = cE.text.toString().toFloatOrNull() ?: 0f
+                val per100f = fE.text.toString().toFloatOrNull() ?: 0f
+                showAddFood(
+                    date,
+                    prefill = PrefillFood(
+                        calories = Math.round(per100kcal * factor),
+                        protein = per100p * factor,
+                        carbs = per100c * factor,
+                        fat = per100f * factor,
+                        photo = photoName.ifBlank { null },
+                    )
+                )
             }
             .setNegativeButton(L.t("إلغاء"), null)
             .show()
@@ -995,13 +1278,14 @@ class MainActivity : Activity() {
                 val row = LinearLayout(this)
                 row.orientation = LinearLayout.HORIZONTAL
                 row.gravity = Gravity.CENTER_VERTICAL
-                row.setPadding(dp(16), dp(13), dp(16), dp(13))
+                row.setPadding(dp(16), dp(11), dp(16), dp(11))
+                row.addView(thumbView(f.photo, 40), lin(dp(40), dp(40)).also { it.marginEnd = dp(12) })
                 row.addView(label(f.name, 14.5f, cOnSurface), lin(0, WRAP, 1f))
                 row.addView(label("${f.calories} ${L.t("سعرة")}", 13f, cOnSurfaceVariant), lin(WRAP, WRAP).also { it.marginEnd = dp(10) })
                 val del = icon(R.drawable.ic_trash, 18, cOnSurfaceMuted)
                 del.setPadding(dp(6), dp(6), dp(6), dp(6))
                 rippleBg(del)
-                del.setOnClickListener { db.deleteFavorite(f.id); refresh?.invoke() }
+                del.setOnClickListener { PhotoStore.delete(this, f.photo); db.deleteFavorite(f.id); refresh?.invoke() }
                 row.addView(del, lin(dp(30), dp(30)))
                 row as View
             }), lin(MATCH, WRAP))
@@ -1041,6 +1325,24 @@ class MainActivity : Activity() {
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(dp(20), dp(16), dp(20), dp(8))
 
+        var photoPath: String? = null
+        val photoBox = FrameLayout(this)
+        photoBox.background = rounded(cSurfaceVariant, 14)
+        val photoImg = ImageView(this)
+        photoImg.scaleType = ImageView.ScaleType.CENTER_CROP
+        photoBox.addView(photoImg, FrameLayout.LayoutParams(MATCH, MATCH))
+        val photoIcon = icon(R.drawable.ic_camera, 26, cOnSurfaceMuted)
+        photoBox.addView(photoIcon, FrameLayout.LayoutParams(WRAP, WRAP).also { it.gravity = Gravity.CENTER })
+        rippleBg(photoBox)
+        photoBox.setOnClickListener {
+            choosePhotoSource { path ->
+                photoPath = path
+                photoImg.setImageBitmap(PhotoStore.loadThumbnail(this, path, 200))
+                photoIcon.visibility = View.GONE
+            }
+        }
+        col.addView(photoBox, lin(dp(72), dp(72)).also { it.bottomMargin = dp(12) })
+
         val nameE = numberInput("اسم الطعام", "").also { it.inputType = InputType.TYPE_CLASS_TEXT }
         col.addView(fieldLabel("اسم الطعام"))
         col.addView(nameE, lin(MATCH, WRAP))
@@ -1066,7 +1368,7 @@ class MainActivity : Activity() {
                 val name = nameE.text.toString().trim().ifBlank { return@setPositiveButton }
                 val cal = calE.text.toString().toIntOrNull() ?: return@setPositiveButton
                 db.addFavorite(name, cal, pE.text.toString().toFloatOrNull() ?: 0f,
-                    cE.text.toString().toFloatOrNull() ?: 0f, fE.text.toString().toFloatOrNull() ?: 0f)
+                    cE.text.toString().toFloatOrNull() ?: 0f, fE.text.toString().toFloatOrNull() ?: 0f, photoPath)
                 refresh?.invoke()
             }
             .setNegativeButton(L.t("إلغاء"), null)
@@ -1120,6 +1422,7 @@ class MainActivity : Activity() {
                 db.writableDatabase.execSQL("DELETE FROM journal")
                 db.writableDatabase.execSQL("DELETE FROM favorites")
                 db.writableDatabase.execSQL("DELETE FROM weight_log")
+                PhotoStore.deleteAll(this)
                 getSharedPreferences("sa_cfg", MODE_PRIVATE).edit().clear().apply()
                 Notif.cancel(this)
                 L.load(this)
