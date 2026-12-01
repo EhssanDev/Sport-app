@@ -35,7 +35,7 @@ object Notif {
         ensureChannel(ctx)
         val db = Db(ctx)
         val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-        val goal = Calc.dailyGoal(ctx)
+        val goal = Calc.effectiveGoal(ctx, db, today)
         val eaten = db.totalsForDate(today).calories
         val remaining = goal - eaten
         val over = remaining < 0

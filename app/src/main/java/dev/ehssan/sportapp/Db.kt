@@ -9,8 +9,9 @@ data class Food(val id: Long, val date: String, val name: String, val calories: 
 data class Totals(val calories: Int, val protein: Float, val carbs: Float, val fat: Float)
 data class JournalEntry(val date: String, val text: String, val updated: Long)
 data class Favorite(val id: Long, val name: String, val calories: Int, val protein: Float, val carbs: Float, val fat: Float)
+data class WeightEntry(val date: String, val kg: Float, val time: Long)
 
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 2) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -23,10 +24,12 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 2) {
             "CREATE TABLE journal (date TEXT PRIMARY KEY, text TEXT NOT NULL, updated INTEGER NOT NULL)"
         )
         createFavorites(db)
+        createWeightLog(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createFavorites(db)
+        if (oldVersion < 3) createWeightLog(db)
     }
 
     private fun createFavorites(db: SQLiteDatabase) {
@@ -34,6 +37,12 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 2) {
             "CREATE TABLE IF NOT EXISTS favorites (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, " +
                 "calories INTEGER NOT NULL, protein REAL NOT NULL, carbs REAL NOT NULL, fat REAL NOT NULL, " +
                 "added INTEGER NOT NULL)"
+        )
+    }
+
+    private fun createWeightLog(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS weight_log (date TEXT PRIMARY KEY, kg REAL NOT NULL, time INTEGER NOT NULL)"
         )
     }
 
@@ -180,6 +189,47 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 2) {
             "id=?", arrayOf(id.toString()), null, null, null
         )
         c.use { if (it.moveToFirst()) return Favorite(it.getLong(0), it.getString(1), it.getInt(2), it.getFloat(3), it.getFloat(4), it.getFloat(5)) }
+        return null
+    }
+
+    // ---------- weight log (one entry per day; logging again the same day overwrites it) ----------
+
+    fun logWeight(date: String, kg: Float) {
+        val cv = ContentValues()
+        cv.put("date", date)
+        cv.put("kg", kg)
+        cv.put("time", System.currentTimeMillis())
+        writableDatabase.insertWithOnConflict("weight_log", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun deleteWeightEntry(date: String) {
+        writableDatabase.delete("weight_log", "date=?", arrayOf(date))
+    }
+
+    fun weightHistory(limit: Int = 200): List<WeightEntry> {
+        val out = ArrayList<WeightEntry>()
+        val c = readableDatabase.query(
+            "weight_log", arrayOf("date", "kg", "time"), null, null, null, null, "date DESC", limit.toString()
+        )
+        c.use { while (it.moveToNext()) out.add(WeightEntry(it.getString(0), it.getFloat(1), it.getLong(2))) }
+        return out
+    }
+
+    /** The most recently logged weight, if any. */
+    fun latestWeight(): WeightEntry? {
+        val c = readableDatabase.query(
+            "weight_log", arrayOf("date", "kg", "time"), null, null, null, null, "date DESC", "1"
+        )
+        c.use { if (it.moveToFirst()) return WeightEntry(it.getString(0), it.getFloat(1), it.getLong(2)) }
+        return null
+    }
+
+    /** The very first logged weight — the starting point progress is measured against. */
+    fun firstWeight(): WeightEntry? {
+        val c = readableDatabase.query(
+            "weight_log", arrayOf("date", "kg", "time"), null, null, null, null, "date ASC", "1"
+        )
+        c.use { if (it.moveToFirst()) return WeightEntry(it.getString(0), it.getFloat(1), it.getLong(2)) }
         return null
     }
 }

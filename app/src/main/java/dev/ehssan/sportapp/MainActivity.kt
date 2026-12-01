@@ -38,7 +38,7 @@ class MainActivity : Activity() {
 
     private lateinit var db: Db
     private lateinit var rootView: FrameLayout
-    private var tab = 0 // 0 today, 1 journal, 2 settings
+    private var tab = 0 // 0 today, 1 journal, 2 weight, 3 settings
     private var viewDate: Calendar = Calendar.getInstance()
     private var refresh: (() -> Unit)? = null
 
@@ -416,13 +416,14 @@ class MainActivity : Activity() {
         nav.inflateMenu(R.menu.bottom_nav_menu)
         nav.menu.findItem(R.id.nav_today).title = L.t("اليوم")
         nav.menu.findItem(R.id.nav_journal).title = L.t("اليوميات")
+        nav.menu.findItem(R.id.nav_weight).title = L.t("الوزن")
         nav.menu.findItem(R.id.nav_settings).title = L.t("الإعدادات")
         nav.itemIconTintList = resources.getColorStateList(R.color.nav_item_color, theme)
         nav.itemTextColor = resources.getColorStateList(R.color.nav_item_color, theme)
         nav.setBackgroundColor(cSurface)
-        nav.selectedItemId = when (tab) { 1 -> R.id.nav_journal; 2 -> R.id.nav_settings; else -> R.id.nav_today }
+        nav.selectedItemId = when (tab) { 1 -> R.id.nav_journal; 2 -> R.id.nav_weight; 3 -> R.id.nav_settings; else -> R.id.nav_today }
         nav.setOnItemSelectedListener {
-            tab = when (it.itemId) { R.id.nav_journal -> 1; R.id.nav_settings -> 2; else -> 0 }
+            tab = when (it.itemId) { R.id.nav_journal -> 1; R.id.nav_weight -> 2; R.id.nav_settings -> 3; else -> 0 }
             body(content)
             true
         }
@@ -443,6 +444,7 @@ class MainActivity : Activity() {
         when (tab) {
             0 -> buildToday(col)
             1 -> buildJournal(col)
+            2 -> buildWeight(col)
             else -> buildSettings(col)
         }
         scroll.addView(col, lin(MATCH, WRAP))
@@ -515,7 +517,8 @@ class MainActivity : Activity() {
     private fun buildToday(col: LinearLayout) {
         dateNav(col)
         val date = dateKey(viewDate)
-        val goal = Calc.dailyGoal(this)
+        val goal = Calc.effectiveGoal(this, db, date)
+        val carry = Calc.carryoverAmount(this, db, date)
         val totals = db.totalsForDate(date)
         val remaining = goal - totals.calories
         val over = remaining < 0
@@ -533,6 +536,13 @@ class MainActivity : Activity() {
         big.addView(label(" ${L.t("سعرة")}", 15f, cOnSurfaceVariant), lin(WRAP, WRAP).also { it.bottomMargin = dp(4); it.gravity = Gravity.BOTTOM })
         sCol.addView(big)
         sCol.addView(label(L.t(if (over) "متجاوَز" else "المتبقي"), 13.5f, cOnSurfaceVariant), lin(MATCH, WRAP).also { it.topMargin = dp(2) })
+
+        if (carry > 0) {
+            val carryChip = label("${L.t("نُقل")} $carry ${L.t("سعرة من تجاوز الأمس — هدف اليوم أخف شوي")}", 11.5f, cDanger)
+            carryChip.background = rounded(cSurfaceVariant, 8)
+            carryChip.setPadding(dp(10), dp(6), dp(10), dp(6))
+            sCol.addView(carryChip, lin(WRAP, WRAP).also { it.topMargin = dp(8) })
+        }
 
         sCol.addView(progressBar(totals.calories.toFloat() / goal.toFloat(), over), lin(MATCH, WRAP).also { it.topMargin = dp(14) })
 
@@ -613,7 +623,6 @@ class MainActivity : Activity() {
         val days = (6 downTo 0).map { Calendar.getInstance().also { c -> c.add(Calendar.DAY_OF_YEAR, -it) } }
         val keys = days.map { dateKey(it) }
         val totals = db.totalsForDates(keys)
-        val goal = Calc.dailyGoal(this)
 
         col.addView(sectionHeader("هذا الأسبوع"))
         val row = LinearLayout(this)
@@ -622,6 +631,7 @@ class MainActivity : Activity() {
         for ((i, c) in days.withIndex()) {
             val key = keys[i]
             val eaten = totals[key] ?: 0
+            val goal = Calc.effectiveGoal(this, db, key)
             val pct = if (goal > 0) (eaten.toFloat() / goal.toFloat()).coerceIn(0.03f, 1f) else 0.03f
             val selected = key == dateKey(viewDate)
 
@@ -642,7 +652,7 @@ class MainActivity : Activity() {
             rippleBg(barTrack)
             barTrack.setOnClickListener { viewDate = c; refresh?.invoke() }
             cell.addView(barTrack, lin(MATCH, dp(48)))
-            cell.addView(label(L.dayName((c.get(Calendar.DAY_OF_WEEK) + 5) % 7).take(2), 10.5f, if (selected) cPrimary else cOnSurfaceMuted).also {
+            cell.addView(label(L.dayAbbrev((c.get(Calendar.DAY_OF_WEEK) + 5) % 7), 10.5f, if (selected) cPrimary else cOnSurfaceMuted).also {
                 it.gravity = Gravity.CENTER
                 it.setPadding(0, dp(4), 0, 0)
             })
@@ -791,6 +801,178 @@ class MainActivity : Activity() {
             .show()
     }
 
+    // ---------- weight ----------
+
+    private fun formatKg(v: Float): String {
+        val rounded = Math.round(v * 10) / 10.0
+        return if (rounded == rounded.toLong().toDouble()) rounded.toLong().toString()
+        else String.format(Locale.US, "%.1f", rounded)
+    }
+
+    private fun shortDate(dateStr: String): String {
+        val c = Calendar.getInstance()
+        c.time = DATE_FMT.parse(dateStr) ?: return dateStr
+        return "${c.get(Calendar.DAY_OF_MONTH)}/${c.get(Calendar.MONTH) + 1}"
+    }
+
+    private fun buildWeight(col: LinearLayout) {
+        val history = db.weightHistory()
+        val latest = history.firstOrNull()
+        val first = history.lastOrNull()
+        val currentKg = latest?.kg ?: Profile.weightKg(this)
+
+        col.addView(sectionHeader("الوزن"))
+
+        val card1 = card()
+        val c1 = LinearLayout(this)
+        c1.orientation = LinearLayout.VERTICAL
+        c1.setPadding(dp(18), dp(18), dp(18), dp(18))
+
+        c1.addView(label(L.t("وزنك الحالي"), 12.5f, cOnSurfaceVariant))
+        val bigRow = LinearLayout(this)
+        bigRow.orientation = LinearLayout.HORIZONTAL
+        bigRow.gravity = Gravity.CENTER_VERTICAL
+        bigRow.addView(label(formatKg(currentKg), 30f, cOnSurface, true))
+        bigRow.addView(label(" ${L.t("كغ")}", 14f, cOnSurfaceVariant), lin(WRAP, WRAP).also { it.bottomMargin = dp(3); it.gravity = Gravity.BOTTOM })
+        c1.addView(bigRow, lin(WRAP, WRAP).also { it.topMargin = dp(4) })
+        if (latest != null) {
+            c1.addView(label("${L.t("آخر تسجيل")}: ${shortDate(latest.date)}", 11.5f, cOnSurfaceMuted), lin(WRAP, WRAP).also { it.topMargin = dp(2) })
+        }
+        c1.addView(primary("تسجيل وزن اليوم") { showLogWeight() }, lin(MATCH, WRAP).also { it.topMargin = dp(14) })
+        card1.addView(c1)
+        col.addView(card1, lin(MATCH, WRAP))
+
+        if (Profile.isGoalWeightSet(this) && first != null) {
+            val startKg = first.kg
+            val goalKg = Profile.goalWeightKg(this)
+            val totalDelta = startKg - goalKg
+            val doneDelta = startKg - currentKg
+            val pct = if (totalDelta != 0f) (doneDelta / totalDelta).coerceIn(0f, 1f) else 1f
+            val remainingKg = Math.abs(currentKg - goalKg)
+            val reached = remainingKg < 0.1f
+
+            val card2 = card()
+            val c2 = LinearLayout(this)
+            c2.orientation = LinearLayout.VERTICAL
+            c2.setPadding(dp(18), dp(18), dp(18), dp(18))
+            c2.addView(label(L.t(if (reached) "وصلت إلى هدفك 🎉" else "باقي على هدفك"), 13f, cOnSurfaceVariant))
+
+            if (!reached) {
+                val bigRow2 = LinearLayout(this)
+                bigRow2.orientation = LinearLayout.HORIZONTAL
+                bigRow2.gravity = Gravity.CENTER_VERTICAL
+                bigRow2.addView(label(formatKg(remainingKg), 26f, cPrimary, true))
+                bigRow2.addView(label(" ${L.t("كغ")}", 13f, cOnSurfaceVariant), lin(WRAP, WRAP).also { it.bottomMargin = dp(3); it.gravity = Gravity.BOTTOM })
+                c2.addView(bigRow2, lin(WRAP, WRAP).also { it.topMargin = dp(4) })
+            }
+
+            c2.addView(progressBar(pct, false), lin(MATCH, WRAP).also { it.topMargin = dp(12) })
+
+            val metaRow = LinearLayout(this)
+            metaRow.orientation = LinearLayout.HORIZONTAL
+            metaRow.addView(label("${L.t("البداية")}: ${formatKg(startKg)} ${L.t("كغ")}", 11.5f, cOnSurfaceMuted), lin(0, WRAP, 1f))
+            metaRow.addView(label("${L.t("الهدف")}: ${formatKg(goalKg)} ${L.t("كغ")}", 11.5f, cOnSurfaceMuted))
+            c2.addView(metaRow, lin(MATCH, WRAP).also { it.topMargin = dp(6) })
+
+            val changeText = when {
+                doneDelta > 0.05f -> "${L.t("خسرت")} ${formatKg(doneDelta)} ${L.t("كغ حتى الآن")}"
+                doneDelta < -0.05f -> "${L.t("زدت")} ${formatKg(-doneDelta)} ${L.t("كغ حتى الآن")}"
+                else -> L.t("لا تغيير بعد")
+            }
+            c2.addView(label(changeText, 12f, if (doneDelta > 0.05f) cSuccess else cOnSurfaceVariant), lin(MATCH, WRAP).also { it.topMargin = dp(10) })
+
+            card2.addView(c2)
+            rippleBg(card2)
+            card2.setOnClickListener { showSetGoalWeight() }
+            col.addView(card2, lin(MATCH, WRAP).also { it.topMargin = dp(12) })
+        } else {
+            col.addView(groupCard(listOf(
+                iconRow(R.drawable.ic_target, "حدد هدف الوزن", showChevron = true, onClick = { showSetGoalWeight() })
+            )), lin(MATCH, WRAP).also { it.topMargin = dp(12) })
+        }
+
+        if (history.isNotEmpty()) {
+            col.addView(sectionHeader("سجل الوزن"))
+            val rows = history.mapIndexed { i, entry ->
+                val prev = history.getOrNull(i + 1) // one entry further back in time
+                val delta = prev?.let { entry.kg - it.kg }
+
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.gravity = Gravity.CENTER_VERTICAL
+                row.setPadding(dp(16), dp(13), dp(16), dp(13))
+                row.addView(label(shortDate(entry.date), 14.5f, cOnSurface), lin(0, WRAP, 1f))
+                if (delta != null && Math.abs(delta) >= 0.05f) {
+                    val deltaText = (if (delta > 0) "+" else "") + formatKg(delta)
+                    row.addView(label(deltaText, 12.5f, if (delta > 0) cDanger else cSuccess), lin(WRAP, WRAP).also { it.marginEnd = dp(10) })
+                }
+                row.addView(label("${formatKg(entry.kg)} ${L.t("كغ")}", 14f, cOnSurfaceVariant), lin(WRAP, WRAP).also { it.marginEnd = dp(10) })
+                val del = icon(R.drawable.ic_trash, 18, cOnSurfaceMuted)
+                del.setPadding(dp(6), dp(6), dp(6), dp(6))
+                rippleBg(del)
+                del.setOnClickListener { db.deleteWeightEntry(entry.date); refresh?.invoke() }
+                row.addView(del, lin(dp(30), dp(30)))
+                row as View
+            }
+            col.addView(groupCard(rows), lin(MATCH, WRAP))
+        }
+    }
+
+    private fun showLogWeight() {
+        val existing = db.weightHistory().firstOrNull { it.date == todayKey() }
+        val initial = existing?.kg?.let { formatKg(it) } ?: Profile.weightKg(this).let { if (it > 0f) formatKg(it) else "" }
+
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(20), dp(8), dp(20), dp(8))
+        col.addView(fieldLabel("الوزن (كغ)"))
+        val input = numberInput("الوزن (كغ)", initial, true)
+        col.addView(input, lin(MATCH, WRAP))
+
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("تسجيل وزن اليوم"))
+            .setView(col)
+            .setPositiveButton(L.t("حفظ")) { _, _ ->
+                val kg = input.text.toString().trim().toFloatOrNull()
+                if (kg == null || kg <= 0f) {
+                    Toast.makeText(this, L.t("أدخل وزناً صحيحاً"), Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                db.logWeight(todayKey(), kg)
+                Profile.save(this, Profile.sex(this), Profile.age(this), Profile.heightCm(this), kg, Profile.activity(this), Profile.goal(this))
+                refresh?.invoke()
+            }
+            .setNegativeButton(L.t("إلغاء"), null)
+            .show()
+    }
+
+    private fun showSetGoalWeight() {
+        val initial = if (Profile.isGoalWeightSet(this)) formatKg(Profile.goalWeightKg(this)) else ""
+
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(20), dp(8), dp(20), dp(8))
+        col.addView(fieldLabel("هدف الوزن (كغ)"))
+        val input = numberInput("هدف الوزن (كغ)", initial, true)
+        col.addView(input, lin(MATCH, WRAP))
+
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("حدد هدف الوزن"))
+            .setView(col)
+            .setPositiveButton(L.t("حفظ")) { _, _ ->
+                val kg = input.text.toString().trim().toFloatOrNull()
+                if (kg == null || kg <= 0f) {
+                    Toast.makeText(this, L.t("أدخل وزناً صحيحاً"), Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                Profile.setGoalWeightKg(this, kg)
+                if (db.weightHistory().isEmpty()) db.logWeight(todayKey(), Profile.weightKg(this))
+                refresh?.invoke()
+            }
+            .setNegativeButton(L.t("إلغاء"), null)
+            .show()
+    }
+
     // ---------- settings ----------
 
     private fun buildSettings(col: LinearLayout) {
@@ -827,13 +1009,17 @@ class MainActivity : Activity() {
         col.addView(secondary("+ ${L.t("أضف للمفضلة")}") { showAddFavorite() }, lin(MATCH, WRAP).also { it.topMargin = dp(10) })
 
         col.addView(sectionHeader("الإشعار والويدجت"))
-        col.addView(groupCard(listOf(
+        val widgetRows = mutableListOf(
             iconRow(R.drawable.ic_flame, "إشعار متبقي السعرات", L.t(if (Profile.notifEnabled(this)) "مفعّل" else "متوقف"), showChevron = true, onClick = {
                 Profile.setNotifEnabled(this, !Profile.notifEnabled(this))
                 syncOutside()
                 refresh?.invoke()
             })
-        )), lin(MATCH, WRAP))
+        )
+        if (canPinWidget()) {
+            widgetRows.add(iconRow(R.drawable.ic_target, "إضافة ويدجت السعرات المتبقية", showChevron = true, onClick = { pinRemainingWidget() }))
+        }
+        col.addView(groupCard(widgetRows), lin(MATCH, WRAP))
 
         col.addView(sectionHeader("اللغة"))
         col.addView(groupCard(listOf(
@@ -904,6 +1090,27 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun canPinWidget(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val mgr = getSystemService(android.appwidget.AppWidgetManager::class.java) ?: return false
+        return mgr.isRequestPinAppWidgetSupported
+    }
+
+    private fun pinRemainingWidget() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val mgr = getSystemService(android.appwidget.AppWidgetManager::class.java) ?: return
+        val provider = android.content.ComponentName(this, RemainingWidget::class.java)
+        if (!mgr.isRequestPinAppWidgetSupported) {
+            Toast.makeText(this, L.t("أضف الويدجت يدوياً من شاشة الهاتف الرئيسية"), Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            mgr.requestPinAppWidget(provider, null, null)
+        } catch (e: Exception) {
+            Toast.makeText(this, L.t("تعذّرت إضافة الويدجت"), Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun confirmWipe() {
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(L.t("حذف كل البيانات"))
@@ -912,6 +1119,7 @@ class MainActivity : Activity() {
                 db.writableDatabase.execSQL("DELETE FROM food")
                 db.writableDatabase.execSQL("DELETE FROM journal")
                 db.writableDatabase.execSQL("DELETE FROM favorites")
+                db.writableDatabase.execSQL("DELETE FROM weight_log")
                 getSharedPreferences("sa_cfg", MODE_PRIVATE).edit().clear().apply()
                 Notif.cancel(this)
                 L.load(this)

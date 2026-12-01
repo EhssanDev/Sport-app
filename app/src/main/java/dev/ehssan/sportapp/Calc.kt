@@ -39,6 +39,13 @@ object Profile {
 
     fun notifEnabled(c: Context) = prefs(c).getBoolean("notif", true)
     fun setNotifEnabled(c: Context, on: Boolean) = prefs(c).edit().putBoolean("notif", on).apply()
+
+    // ---------- weight goal (separate from the one-off height/weight used for the BMR calc) ----------
+
+    fun isGoalWeightSet(c: Context): Boolean = prefs(c).getFloat("goal_weight", 0f) > 0f
+    fun goalWeightKg(c: Context): Float = prefs(c).getFloat("goal_weight", 0f)
+    fun setGoalWeightKg(c: Context, kg: Float) = prefs(c).edit().putFloat("goal_weight", kg).apply()
+    fun clearGoalWeight(c: Context) = prefs(c).edit().remove("goal_weight").apply()
 }
 
 /** Mifflin-St Jeor BMR + activity multiplier + a simple goal offset. Deliberately simple —
@@ -77,5 +84,34 @@ object Calc {
             else -> 0.0
         }
         return (tdee + adj).roundToInt().coerceAtLeast(1200)
+    }
+
+    /**
+     * The goal actually in effect for [dateKey]: the base daily goal, minus whatever
+     * was eaten over goal the day before. Going over on a Monday means Tuesday's
+     * budget is a little tighter instead of Monday just being a "failed" day — so
+     * overeating once doesn't also mean feeling guilty, it just shifts the target.
+     * Never drops below the same 1200 kcal floor as the base goal.
+     */
+    fun effectiveGoal(c: Context, db: Db, dateKey: String): Int {
+        val base = dailyGoal(c)
+        val yesterday = shiftDateKey(dateKey, -1)
+        val yesterdayEaten = db.totalsForDate(yesterday).calories
+        val overage = (yesterdayEaten - base).coerceAtLeast(0)
+        return (base - overage).coerceAtLeast(1200)
+    }
+
+    /** How much of today's goal, if any, is a carried-over penalty from yesterday. */
+    fun carryoverAmount(c: Context, db: Db, dateKey: String): Int {
+        val base = dailyGoal(c)
+        return base - effectiveGoal(c, db, dateKey)
+    }
+
+    private fun shiftDateKey(dateKey: String, days: Int): String {
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val cal = java.util.Calendar.getInstance()
+        cal.time = fmt.parse(dateKey) ?: return dateKey
+        cal.add(java.util.Calendar.DAY_OF_YEAR, days)
+        return fmt.format(cal.time)
     }
 }

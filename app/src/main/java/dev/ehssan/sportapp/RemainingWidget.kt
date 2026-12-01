@@ -36,7 +36,7 @@ class RemainingWidget : AppWidgetProvider() {
             } else {
                 val db = Db(ctx)
                 val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                val goal = Calc.dailyGoal(ctx)
+                val goal = Calc.effectiveGoal(ctx, db, today)
                 val eaten = db.totalsForDate(today).calories
                 val remaining = goal - eaten
                 val over = remaining < 0

@@ -32,6 +32,14 @@ object L {
     else
         arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[weekday]
 
+    /** Short day label for the week strip. Arabic day names all start with the
+     *  definite article "ال", so a plain take(2) collapsed every day to the same
+     *  two letters — this picks a distinguishing short form per day instead. */
+    fun dayAbbrev(weekday: Int) = if (lang == "ar")
+        arrayOf("إث", "ثلا", "أرب", "خم", "جم", "سب", "أح")[weekday]
+    else
+        arrayOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")[weekday]
+
     private val map: Map<String, String> = mapOf(
         "اليوم" to "Today",
         "اليوميات" to "Journal",
@@ -92,5 +100,26 @@ object L {
         "مفعّل" to "On",
         "متوقف" to "Off",
         "اختر طعاماً من المفضلة ليُضاف مباشرة عند الضغط على الويدجت" to "Pick a favorite — tapping the widget will log it directly",
+        "نُقل" to "Carried",
+        "سعرة من تجاوز الأمس — هدف اليوم أخف شوي" to "kcal from yesterday's overage — today's goal is a bit lighter",
+        "الوزن" to "Weight",
+        "وزنك الحالي" to "Your current weight",
+        "كغ" to "kg",
+        "آخر تسجيل" to "Last logged",
+        "تسجيل وزن اليوم" to "Log today's weight",
+        "وصلت إلى هدفك 🎉" to "You reached your goal 🎉",
+        "باقي على هدفك" to "Left to your goal",
+        "البداية" to "Starting",
+        "خسرت" to "Lost",
+        "كغ حتى الآن" to "kg so far",
+        "زدت" to "Gained",
+        "لا تغيير بعد" to "No change yet",
+        "حدد هدف الوزن" to "Set a weight goal",
+        "سجل الوزن" to "Weight history",
+        "أدخل وزناً صحيحاً" to "Enter a valid weight",
+        "هدف الوزن (كغ)" to "Goal weight (kg)",
+        "إضافة ويدجت السعرات المتبقية" to "Add the remaining-calories widget",
+        "أضف الويدجت يدوياً من شاشة الهاتف الرئيسية" to "Add the widget manually from your home screen",
+        "تعذّرت إضافة الويدجت" to "Couldn't add the widget",
     )
 }
