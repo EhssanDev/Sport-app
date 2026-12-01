@@ -12,6 +12,7 @@ data class Favorite(val id: Long, val name: String, val calories: Int, val prote
 data class WeightEntry(val date: String, val kg: Float, val time: Long)
 
 class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 4) {
+    private val appCtx = ctx.applicationContext
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -62,7 +63,9 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 4) {
         cv.put("fat", fat)
         cv.put("time", time)
         cv.put("photo", photo)
-        return writableDatabase.insert("food", null, cv)
+        val id = writableDatabase.insert("food", null, cv)
+        AutoBackup.schedule(appCtx)
+        return id
     }
 
     /** Every food row ever logged, oldest first — used for full-data export/backup. */
@@ -105,6 +108,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 4) {
 
     fun deleteFood(id: Long) {
         writableDatabase.delete("food", "id=?", arrayOf(id.toString()))
+        AutoBackup.schedule(appCtx)
     }
 
     fun foodForDate(date: String): List<Food> {
@@ -177,6 +181,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 4) {
     fun journalSet(date: String, text: String) {
         if (text.isBlank()) {
             writableDatabase.delete("journal", "date=?", arrayOf(date))
+            AutoBackup.schedule(appCtx)
             return
         }
         val cv = ContentValues()
@@ -184,6 +189,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 4) {
         cv.put("text", text)
         cv.put("updated", System.currentTimeMillis())
         writableDatabase.insertWithOnConflict("journal", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        AutoBackup.schedule(appCtx)
     }
 
     fun journalAll(): List<JournalEntry> {
@@ -206,7 +212,9 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 4) {
         cv.put("fat", fat)
         cv.put("added", System.currentTimeMillis())
         cv.put("photo", photo)
-        return writableDatabase.insert("favorites", null, cv)
+        val id = writableDatabase.insert("favorites", null, cv)
+        AutoBackup.schedule(appCtx)
+        return id
     }
 
     fun favoritePhoto(id: Long): String? {
@@ -217,6 +225,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 4) {
 
     fun deleteFavorite(id: Long) {
         writableDatabase.delete("favorites", "id=?", arrayOf(id.toString()))
+        AutoBackup.schedule(appCtx)
     }
 
     fun favoritesAll(): List<Favorite> {
@@ -250,10 +259,12 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 4) {
         cv.put("kg", kg)
         cv.put("time", System.currentTimeMillis())
         writableDatabase.insertWithOnConflict("weight_log", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        AutoBackup.schedule(appCtx)
     }
 
     fun deleteWeightEntry(date: String) {
         writableDatabase.delete("weight_log", "date=?", arrayOf(date))
+        AutoBackup.schedule(appCtx)
     }
 
     fun weightHistory(limit: Int = 200): List<WeightEntry> {

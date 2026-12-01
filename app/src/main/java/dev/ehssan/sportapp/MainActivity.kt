@@ -94,6 +94,20 @@ class MainActivity : Activity() {
         setContentView(rootView)
 
         requestNotifPermission()
+
+        // Fresh install (or the app was deleted and reinstalled) with nothing set up yet —
+        // check for an autosave copy left on the device from a previous install before
+        // treating this as a brand-new user. If one restores successfully, go straight to
+        // the main screen with everything back instead of showing onboarding again.
+        if (!Profile.isSet(this) && AutoBackup.restoreIfAvailable(this)) {
+            L.load(this)
+            rootView.layoutDirection = L.dir()
+            syncOutside()
+            showMain()
+            toast(L.t("تم استعادة بياناتك السابقة تلقائياً"))
+            return
+        }
+
         if (L.isFirstRun(this)) showFirstRunLanguagePicker()
         else if (!Profile.isSet(this)) showSetup() else showMain()
     }
@@ -460,7 +474,7 @@ class MainActivity : Activity() {
         val t = label(L.t(title), 15f, if (danger) cDanger else cOnSurface)
         row.addView(t, lin(0, WRAP, 1f))
         if (value != null) row.addView(label(value, 13.5f, cOnSurfaceVariant), lin(WRAP, WRAP).also { it.marginEnd = dp(8) })
-        if (showChevron) row.addView(icon(if (L.isAr()) R.drawable.ic_chevron_left else R.drawable.ic_chevron_right, 16, cOnSurfaceMuted))
+        if (showChevron) row.addView(icon(if (L.isRtl()) R.drawable.ic_chevron_left else R.drawable.ic_chevron_right, 16, cOnSurfaceMuted))
         if (onClick != null) {
             rippleBg(row)
             row.setOnClickListener { onClick() }
@@ -522,7 +536,7 @@ class MainActivity : Activity() {
         e.inputType = if (decimal) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_NUMBER
         e.background = rounded(cSurfaceVariant, 12)
         e.setPadding(dp(14), dp(12), dp(14), dp(12))
-        e.gravity = if (L.isAr()) Gravity.END else Gravity.START
+        e.gravity = if (L.isRtl()) Gravity.END else Gravity.START
         return e
     }
 
@@ -729,7 +743,7 @@ class MainActivity : Activity() {
         row.gravity = Gravity.CENTER_VERTICAL
         row.setPadding(0, dp(6), 0, dp(10))
 
-        val prev = icon(if (L.isAr()) R.drawable.ic_chevron_right else R.drawable.ic_chevron_left, 18, cOnSurfaceVariant)
+        val prev = icon(if (L.isRtl()) R.drawable.ic_chevron_right else R.drawable.ic_chevron_left, 18, cOnSurfaceVariant)
         prev.setPadding(dp(8), dp(8), dp(8), dp(8))
         rippleBg(prev)
         prev.setOnClickListener { viewDate.add(Calendar.DAY_OF_YEAR, -1); refresh?.invoke() }
@@ -738,7 +752,7 @@ class MainActivity : Activity() {
         row.addView(label(dateLabel(viewDate), 16f, cOnSurface, true).also { it.gravity = Gravity.CENTER }, lin(0, WRAP, 1f))
 
         val isToday = dateKey(viewDate) == todayKey()
-        val next = icon(if (L.isAr()) R.drawable.ic_chevron_left else R.drawable.ic_chevron_right, 18, if (isToday) cOnSurfaceMuted else cOnSurfaceVariant)
+        val next = icon(if (L.isRtl()) R.drawable.ic_chevron_left else R.drawable.ic_chevron_right, 18, if (isToday) cOnSurfaceMuted else cOnSurfaceVariant)
         next.setPadding(dp(8), dp(8), dp(8), dp(8))
         if (!isToday) {
             rippleBg(next)
@@ -1240,7 +1254,7 @@ class MainActivity : Activity() {
         e.hint = L.t("اكتب كيف كان يومك...")
         e.setHintTextColor(cOnSurfaceMuted)
         e.setTextColor(cOnSurface)
-        e.gravity = Gravity.TOP or (if (L.isAr()) Gravity.END else Gravity.START)
+        e.gravity = Gravity.TOP or (if (L.isRtl()) Gravity.END else Gravity.START)
         e.minLines = 6
         e.background = rounded(cSurfaceVariant, 12)
         e.setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -1430,13 +1444,54 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** Lets the user set the daily calorie goal directly instead of relying on the
+     *  automatic Mifflin-St Jeor estimate — useful for anyone who already has a target
+     *  number from a doctor, a coach, or another app. A neutral button clears the manual
+     *  value and goes back to the automatic calculation. */
+    private fun showEditDailyGoal() {
+        val initial = if (Profile.hasManualGoal(this)) Profile.manualGoalKcal(this).toString() else Calc.dailyGoal(this).toString()
+
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(20), dp(8), dp(20), dp(8))
+        col.addView(fieldLabel("الهدف اليومي"))
+        val input = numberInput("الهدف اليومي", initial, false)
+        col.addView(input, lin(MATCH, WRAP))
+        col.addView(label(L.t("يمكنك إدخال رقم محدد، أو استخدام الحساب التلقائي"), 12.5f, cOnSurfaceVariant).also {
+            it.setPadding(0, dp(8), 0, 0)
+        })
+
+        val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("الهدف اليومي"))
+            .setView(col)
+            .setPositiveButton(L.t("حفظ")) { _, _ ->
+                val kcal = input.text.toString().trim().toIntOrNull()
+                if (kcal == null || kcal <= 0) {
+                    Toast.makeText(this, L.t("أدخل هدفاً صحيحاً بالسعرات"), Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                Profile.setManualGoalKcal(this, kcal)
+                syncOutside()
+                refresh?.invoke()
+            }
+            .setNeutralButton(L.t("الحساب التلقائي")) { _, _ ->
+                Profile.clearManualGoal(this)
+                syncOutside()
+                refresh?.invoke()
+            }
+            .setNegativeButton(L.t("إلغاء"), null)
+            .create()
+        dialog.show()
+    }
+
     // ---------- settings ----------
 
     private fun buildSettings(col: LinearLayout) {
         col.addView(sectionHeader("الملف الشخصي"))
         val goal = Calc.dailyGoal(this)
+        val goalValue = "$goal ${L.t("سعرة")}" + if (Profile.hasManualGoal(this)) " · ${L.t("يدوي")}" else ""
         col.addView(groupCard(listOf(
-            iconRow(R.drawable.ic_target, "الهدف اليومي", "$goal ${L.t("سعرة")}"),
+            iconRow(R.drawable.ic_target, "الهدف اليومي", goalValue, showChevron = true, onClick = { showEditDailyGoal() }),
             iconRow(R.drawable.ic_tune, "العمر", Profile.age(this).toString()),
             iconRow(R.drawable.ic_tune, "الطول (سم)", Profile.heightCm(this).toInt().toString()),
             iconRow(R.drawable.ic_tune, "الوزن (كغ)", Profile.weightKg(this).toInt().toString()),
@@ -1492,13 +1547,13 @@ class MainActivity : Activity() {
         )), lin(MATCH, WRAP))
 
         col.addView(sectionHeader("النسخ الاحتياطي"))
-        col.addView(label(L.t("احفظ نسخة من بياناتك واستعدها لاحقاً، حتى بعد حذف التطبيق أو تبديل الهاتف"), 12.5f, cOnSurfaceVariant).also {
+        col.addView(label(L.t("بياناتك تُحفظ تلقائياً على جهازك باستمرار، حتى لو حذفت التطبيق. استخدم الأزرار أدناه لحفظ نسخة في مكان من اختيارك أو نقلها إلى هاتف آخر"), 12.5f, cOnSurfaceVariant).also {
             it.setPadding(dp(4), 0, dp(4), dp(10))
         })
         val backupRow = LinearLayout(this)
         backupRow.orientation = LinearLayout.HORIZONTAL
-        backupRow.addView(secondary("⬆️ ${L.t("تصدير نسخة احتياطية")}") { exportBackup() }, lin(0, WRAP, 1f).also { it.marginEnd = dp(8) })
-        backupRow.addView(secondary("⬇️ ${L.t("استيراد نسخة احتياطية")}") { confirmImportBackup() }, lin(0, WRAP, 1f))
+        backupRow.addView(secondary("📤 ${L.t("تصدير نسخة احتياطية")}") { exportBackup() }, lin(0, WRAP, 1f).also { it.marginEnd = dp(8) })
+        backupRow.addView(secondary("📥 ${L.t("استيراد نسخة احتياطية")}") { confirmImportBackup() }, lin(0, WRAP, 1f))
         col.addView(backupRow, lin(MATCH, WRAP))
 
         col.addView(sectionHeader("منطقة الخطر"))

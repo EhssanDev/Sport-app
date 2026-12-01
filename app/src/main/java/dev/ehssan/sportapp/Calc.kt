@@ -35,17 +35,41 @@ object Profile {
             .putInt("activity", activity)
             .putInt("goal", goal)
             .apply()
+        AutoBackup.schedule(c)
     }
 
     fun notifEnabled(c: Context) = prefs(c).getBoolean("notif", true)
-    fun setNotifEnabled(c: Context, on: Boolean) = prefs(c).edit().putBoolean("notif", on).apply()
+    fun setNotifEnabled(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean("notif", on).apply()
+        AutoBackup.schedule(c)
+    }
+
+    // ---------- manual daily-goal override (kcal) — lets a user who wants a specific
+    // number just set it directly instead of relying on the Mifflin-St Jeor estimate ----------
+
+    fun hasManualGoal(c: Context): Boolean = prefs(c).getInt("goal_override", 0) > 0
+    fun manualGoalKcal(c: Context): Int = prefs(c).getInt("goal_override", 0)
+    fun setManualGoalKcal(c: Context, kcal: Int) {
+        prefs(c).edit().putInt("goal_override", kcal.coerceIn(500, 10000)).apply()
+        AutoBackup.schedule(c)
+    }
+    fun clearManualGoal(c: Context) {
+        prefs(c).edit().remove("goal_override").apply()
+        AutoBackup.schedule(c)
+    }
 
     // ---------- weight goal (separate from the one-off height/weight used for the BMR calc) ----------
 
     fun isGoalWeightSet(c: Context): Boolean = prefs(c).getFloat("goal_weight", 0f) > 0f
     fun goalWeightKg(c: Context): Float = prefs(c).getFloat("goal_weight", 0f)
-    fun setGoalWeightKg(c: Context, kg: Float) = prefs(c).edit().putFloat("goal_weight", kg).apply()
-    fun clearGoalWeight(c: Context) = prefs(c).edit().remove("goal_weight").apply()
+    fun setGoalWeightKg(c: Context, kg: Float) {
+        prefs(c).edit().putFloat("goal_weight", kg).apply()
+        AutoBackup.schedule(c)
+    }
+    fun clearGoalWeight(c: Context) {
+        prefs(c).edit().remove("goal_weight").apply()
+        AutoBackup.schedule(c)
+    }
 }
 
 /** Mifflin-St Jeor BMR + activity multiplier + a simple goal offset. Deliberately simple —
@@ -77,6 +101,7 @@ object Calc {
         bmr(sex, age, heightCm, weightKg) * multipliers[activity.coerceIn(0, 4)]
 
     fun dailyGoal(c: Context): Int {
+        if (Profile.hasManualGoal(c)) return Profile.manualGoalKcal(c)
         val tdee = tdee(Profile.sex(c), Profile.age(c), Profile.heightCm(c), Profile.weightKg(c), Profile.activity(c))
         val adj = when (Profile.goal(c)) {
             Profile.GOAL_LOSE -> -500.0
