@@ -8,8 +8,9 @@ import android.database.sqlite.SQLiteOpenHelper
 data class Food(val id: Long, val date: String, val name: String, val calories: Int, val protein: Float, val carbs: Float, val fat: Float, val time: Long)
 data class Totals(val calories: Int, val protein: Float, val carbs: Float, val fat: Float)
 data class JournalEntry(val date: String, val text: String, val updated: Long)
+data class Favorite(val id: Long, val name: String, val calories: Int, val protein: Float, val carbs: Float, val fat: Float)
 
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 1) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -21,9 +22,20 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 1) {
         db.execSQL(
             "CREATE TABLE journal (date TEXT PRIMARY KEY, text TEXT NOT NULL, updated INTEGER NOT NULL)"
         )
+        createFavorites(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createFavorites(db)
+    }
+
+    private fun createFavorites(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS favorites (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, " +
+                "calories INTEGER NOT NULL, protein REAL NOT NULL, carbs REAL NOT NULL, fat REAL NOT NULL, " +
+                "added INTEGER NOT NULL)"
+        )
+    }
 
     // ---------- food ----------
 
@@ -129,5 +141,45 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 1) {
         )
         c.use { while (it.moveToNext()) out.add(JournalEntry(it.getString(0), it.getString(1), it.getLong(2))) }
         return out
+    }
+
+    // ---------- favorites (foods eaten regularly, added once then one-tap every day) ----------
+
+    fun addFavorite(name: String, calories: Int, protein: Float, carbs: Float, fat: Float): Long {
+        val cv = ContentValues()
+        cv.put("name", name)
+        cv.put("calories", calories)
+        cv.put("protein", protein)
+        cv.put("carbs", carbs)
+        cv.put("fat", fat)
+        cv.put("added", System.currentTimeMillis())
+        return writableDatabase.insert("favorites", null, cv)
+    }
+
+    fun deleteFavorite(id: Long) {
+        writableDatabase.delete("favorites", "id=?", arrayOf(id.toString()))
+    }
+
+    fun favoritesAll(): List<Favorite> {
+        val out = ArrayList<Favorite>()
+        val c = readableDatabase.query(
+            "favorites", arrayOf("id", "name", "calories", "protein", "carbs", "fat"),
+            null, null, null, null, "added ASC"
+        )
+        c.use {
+            while (it.moveToNext()) {
+                out.add(Favorite(it.getLong(0), it.getString(1), it.getInt(2), it.getFloat(3), it.getFloat(4), it.getFloat(5)))
+            }
+        }
+        return out
+    }
+
+    fun favorite(id: Long): Favorite? {
+        val c = readableDatabase.query(
+            "favorites", arrayOf("id", "name", "calories", "protein", "carbs", "fat"),
+            "id=?", arrayOf(id.toString()), null, null, null
+        )
+        c.use { if (it.moveToFirst()) return Favorite(it.getLong(0), it.getString(1), it.getInt(2), it.getFloat(3), it.getFloat(4), it.getFloat(5)) }
+        return null
     }
 }

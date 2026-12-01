@@ -82,5 +82,15 @@ object L {
         "نشاط عالي جداً (رياضي/عمل بدني)" to "Very active (athlete/physical job)",
         "يرجى تعبئة العمر والطول والوزن" to "Please fill in age, height and weight",
         "متأكد من حذف كل البيانات؟ هذا الإجراء لا يمكن التراجع عنه" to "Delete all data? This can't be undone",
+        "المفضلة" to "Favorites",
+        "أضف للمفضلة" to "Add favorite",
+        "أضفها للمفضلة أيضاً" to "Also save as favorite",
+        "لا توجد مفضلة بعد" to "No favorites yet",
+        "لا توجد مفضلة بعد — أضف طعاماً للمفضلة أولاً من داخل التطبيق" to "No favorites yet — add one from inside the app first",
+        "الإشعار والويدجت" to "Notification & widget",
+        "إشعار متبقي السعرات" to "Remaining-calories notification",
+        "مفعّل" to "On",
+        "متوقف" to "Off",
+        "اختر طعاماً من المفضلة ليُضاف مباشرة عند الضغط على الويدجت" to "Pick a favorite — tapping the widget will log it directly",
     )
 }

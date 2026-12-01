@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.util.TypedValue
@@ -72,7 +73,25 @@ class MainActivity : Activity() {
         rootView.layoutDirection = L.dir()
         setContentView(rootView)
 
+        requestNotifPermission()
         if (!Profile.isSet(this)) showSetup() else showMain()
+    }
+
+    private fun requestNotifPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                this, android.Manifest.permission.POST_NOTIFICATIONS
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            @Suppress("DEPRECATION")
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 71)
+        }
+    }
+
+    /** Keeps the notification + any home-screen widgets in sync with the latest totals/goal. */
+    private fun syncOutside() {
+        Notif.update(this)
+        RemainingWidget.updateAll(this)
     }
 
     // ---------- small helpers ----------
@@ -324,6 +343,7 @@ class MainActivity : Activity() {
     // ---------- setup (first run) ----------
 
     private fun showSetup() {
+        rootView.layoutDirection = L.dir()
         val scroll = ScrollView(this)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
@@ -383,6 +403,7 @@ class MainActivity : Activity() {
     }
 
     private fun showMain() {
+        rootView.layoutDirection = L.dir()
         rootView.removeAllViews()
         val outer = LinearLayout(this)
         outer.orientation = LinearLayout.VERTICAL
@@ -413,6 +434,7 @@ class MainActivity : Activity() {
     }
 
     private fun body(content: FrameLayout) {
+        syncOutside()
         content.removeAllViews()
         val scroll = ScrollView(this)
         val col = LinearLayout(this)
@@ -534,15 +556,15 @@ class MainActivity : Activity() {
         summary.addView(sCol)
         col.addView(summary, lin(MATCH, WRAP))
 
-        // quick add from recent foods
-        val recent = db.recentFoods()
-        if (recent.isNotEmpty()) {
+        // quick add from favorites — foods added once, then a single tap every day
+        val favorites = db.favoritesAll()
+        if (favorites.isNotEmpty()) {
             col.addView(sectionHeader("إضافة سريعة"))
             val hs = HorizontalScrollView(this)
             hs.isHorizontalScrollBarEnabled = false
             val row = LinearLayout(this)
             row.orientation = LinearLayout.HORIZONTAL
-            for (f in recent) {
+            for (f in favorites) {
                 val chip = label("${f.name} · ${f.calories}", 13f, cChipText, true)
                 chip.background = rounded(cChipBg, 16)
                 chip.setPadding(dp(12), dp(9), dp(12), dp(9))
@@ -652,6 +674,10 @@ class MainActivity : Activity() {
         for (e in listOf(pE, cE, fE)) macroRow.addView(e, lin(0, WRAP, 1f).also { it.marginEnd = dp(6) })
         col.addView(macroRow)
 
+        var saveFav = false
+        col.addView(toggleRow("⭐ ${L.t("أضفها للمفضلة أيضاً")}", false) { saveFav = it },
+            lin(MATCH, WRAP).also { it.topMargin = dp(14) })
+
         scroll.addView(col)
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(L.t("أضف طعام"))
@@ -659,12 +685,44 @@ class MainActivity : Activity() {
             .setPositiveButton(L.t("حفظ")) { _, _ ->
                 val name = nameE.text.toString().trim().ifBlank { return@setPositiveButton }
                 val cal = calE.text.toString().toIntOrNull() ?: return@setPositiveButton
-                db.addFood(date, name, cal, pE.text.toString().toFloatOrNull() ?: 0f,
-                    cE.text.toString().toFloatOrNull() ?: 0f, fE.text.toString().toFloatOrNull() ?: 0f)
+                val p = pE.text.toString().toFloatOrNull() ?: 0f
+                val c = cE.text.toString().toFloatOrNull() ?: 0f
+                val f = fE.text.toString().toFloatOrNull() ?: 0f
+                db.addFood(date, name, cal, p, c, f)
+                if (saveFav) db.addFavorite(name, cal, p, c, f)
                 refresh?.invoke()
             }
             .setNegativeButton(L.t("إلغاء"), null)
             .show()
+    }
+
+    /** A tap-to-toggle row (used where a plain checkbox would clash with the hand-built dark styling). */
+    private fun toggleRow(text: String, initial: Boolean, onChange: (Boolean) -> Unit): View {
+        var on = initial
+        lateinit var row: View
+        fun build(): View {
+            val r = LinearLayout(this)
+            r.orientation = LinearLayout.HORIZONTAL
+            r.gravity = Gravity.CENTER_VERTICAL
+            r.setPadding(dp(14), dp(12), dp(14), dp(12))
+            r.background = if (on) rounded(cChipBg, 14, cPrimary, 1) else rounded(cSurfaceVariant, 14)
+            val dot = View(this)
+            dot.background = rounded(if (on) cPrimary else cOutline, 7)
+            r.addView(dot, lin(dp(14), dp(14)).also { it.marginEnd = dp(12) })
+            r.addView(label(text, 13.5f, if (on) cOnSurface else cOnSurfaceVariant), lin(0, WRAP, 1f))
+            rippleBg(r)
+            r.setOnClickListener {
+                on = !on
+                onChange(on)
+                val parent = r.parent as? LinearLayout ?: return@setOnClickListener
+                val idx = parent.indexOfChild(r)
+                parent.removeViewAt(idx)
+                parent.addView(build(), idx, r.layoutParams)
+            }
+            return r
+        }
+        row = build()
+        return row
     }
 
     // ---------- journal ----------
@@ -746,6 +804,37 @@ class MainActivity : Activity() {
             iconRow(R.drawable.ic_tune, "الهدف", L.t(Calc.goalLabel(Profile.goal(this))), showChevron = true, onClick = { showEditProfile() }),
         )), lin(MATCH, WRAP))
 
+        col.addView(sectionHeader("المفضلة"))
+        val favs = db.favoritesAll()
+        if (favs.isEmpty()) {
+            col.addView(label(L.t("لا توجد مفضلة بعد"), 13f, cOnSurfaceMuted).also { it.setPadding(dp(4), 0, dp(4), dp(8)) })
+        } else {
+            col.addView(groupCard(favs.map { f ->
+                val row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.gravity = Gravity.CENTER_VERTICAL
+                row.setPadding(dp(16), dp(13), dp(16), dp(13))
+                row.addView(label(f.name, 14.5f, cOnSurface), lin(0, WRAP, 1f))
+                row.addView(label("${f.calories} ${L.t("سعرة")}", 13f, cOnSurfaceVariant), lin(WRAP, WRAP).also { it.marginEnd = dp(10) })
+                val del = icon(R.drawable.ic_trash, 18, cOnSurfaceMuted)
+                del.setPadding(dp(6), dp(6), dp(6), dp(6))
+                rippleBg(del)
+                del.setOnClickListener { db.deleteFavorite(f.id); refresh?.invoke() }
+                row.addView(del, lin(dp(30), dp(30)))
+                row as View
+            }), lin(MATCH, WRAP))
+        }
+        col.addView(secondary("+ ${L.t("أضف للمفضلة")}") { showAddFavorite() }, lin(MATCH, WRAP).also { it.topMargin = dp(10) })
+
+        col.addView(sectionHeader("الإشعار والويدجت"))
+        col.addView(groupCard(listOf(
+            iconRow(R.drawable.ic_flame, "إشعار متبقي السعرات", L.t(if (Profile.notifEnabled(this)) "مفعّل" else "متوقف"), showChevron = true, onClick = {
+                Profile.setNotifEnabled(this, !Profile.notifEnabled(this))
+                syncOutside()
+                refresh?.invoke()
+            })
+        )), lin(MATCH, WRAP))
+
         col.addView(sectionHeader("اللغة"))
         col.addView(groupCard(listOf(
             iconRow(R.drawable.ic_target, "اللغة", L.name(), showChevron = true, onClick = {
@@ -758,6 +847,44 @@ class MainActivity : Activity() {
         col.addView(groupCard(listOf(
             iconRow(R.drawable.ic_trash, "حذف كل البيانات", danger = true, onClick = { confirmWipe() })
         )), lin(MATCH, WRAP))
+    }
+
+    private fun showAddFavorite() {
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(20), dp(16), dp(20), dp(8))
+
+        val nameE = numberInput("اسم الطعام", "").also { it.inputType = InputType.TYPE_CLASS_TEXT }
+        col.addView(fieldLabel("اسم الطعام"))
+        col.addView(nameE, lin(MATCH, WRAP))
+
+        val calE = numberInput("السعرات", "")
+        col.addView(fieldLabel("السعرات"))
+        col.addView(calE, lin(MATCH, WRAP))
+
+        col.addView(sectionHeader("تفاصيل إضافية (اختياري)"))
+        val pE = numberInput("بروتين (غ)", "", true)
+        val cE = numberInput("كارب (غ)", "", true)
+        val fE = numberInput("دهون (غ)", "", true)
+        val macroRow = LinearLayout(this)
+        macroRow.orientation = LinearLayout.HORIZONTAL
+        for (e in listOf(pE, cE, fE)) macroRow.addView(e, lin(0, WRAP, 1f).also { it.marginEnd = dp(6) })
+        col.addView(macroRow)
+
+        scroll.addView(col)
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("أضف للمفضلة"))
+            .setView(scroll)
+            .setPositiveButton(L.t("حفظ")) { _, _ ->
+                val name = nameE.text.toString().trim().ifBlank { return@setPositiveButton }
+                val cal = calE.text.toString().toIntOrNull() ?: return@setPositiveButton
+                db.addFavorite(name, cal, pE.text.toString().toFloatOrNull() ?: 0f,
+                    cE.text.toString().toFloatOrNull() ?: 0f, fE.text.toString().toFloatOrNull() ?: 0f)
+                refresh?.invoke()
+            }
+            .setNegativeButton(L.t("إلغاء"), null)
+            .show()
     }
 
     private fun showEditProfile() {
@@ -784,7 +911,9 @@ class MainActivity : Activity() {
             .setPositiveButton(L.t("حذف")) { _, _ ->
                 db.writableDatabase.execSQL("DELETE FROM food")
                 db.writableDatabase.execSQL("DELETE FROM journal")
+                db.writableDatabase.execSQL("DELETE FROM favorites")
                 getSharedPreferences("sa_cfg", MODE_PRIVATE).edit().clear().apply()
+                Notif.cancel(this)
                 L.load(this)
                 showSetup()
             }

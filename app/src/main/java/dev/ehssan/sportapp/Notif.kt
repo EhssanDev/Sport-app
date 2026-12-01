@@ -1,0 +1,72 @@
+package dev.ehssan.sportapp
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+
+/** A plain (non-foreground-service) ongoing notification showing today's remaining calories,
+ *  kept in sync by calling [update] after anything that can change today's totals. Low-importance
+ *  channel, no sound — it's a standing status line, not an alert. The user can turn it off from
+ *  Settings (see Profile.notifEnabled). */
+object Notif {
+    private const val CH = "goal"
+    private const val ID = 1
+
+    private fun ensureChannel(ctx: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CH) != null) return
+        val ch = NotificationChannel(CH, "Daily calorie goal", NotificationManager.IMPORTANCE_LOW)
+        ch.setShowBadge(false)
+        nm.createNotificationChannel(ch)
+    }
+
+    fun update(ctx: Context) {
+        L.load(ctx)
+        if (!Profile.isSet(ctx)) return
+        if (!Profile.notifEnabled(ctx)) {
+            cancel(ctx)
+            return
+        }
+        ensureChannel(ctx)
+        val db = Db(ctx)
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val goal = Calc.dailyGoal(ctx)
+        val eaten = db.totalsForDate(today).calories
+        val remaining = goal - eaten
+        val over = remaining < 0
+
+        val title = if (over) "${L.t("متجاوَز")} ${-remaining} ${L.t("سعرة")}" else "${Math.abs(remaining)} ${L.t("سعرة")} ${L.t("المتبقي")}"
+        val text = "${L.t("الهدف اليومي")}: $goal · $eaten/${goal}"
+
+        val pi = PendingIntent.getActivity(
+            ctx, 0, Intent(ctx, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = Notification.Builder(ctx, CH)
+            .setSmallIcon(R.drawable.ic_flame)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(pi)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .build()
+        try {
+            ctx.getSystemService(NotificationManager::class.java).notify(ID, n)
+        } catch (e: SecurityException) {
+            // POST_NOTIFICATIONS not granted yet — nothing to show until the user allows it.
+        }
+    }
+
+    fun cancel(ctx: Context) {
+        try {
+            ctx.getSystemService(NotificationManager::class.java).cancel(ID)
+        } catch (e: Exception) {
+        }
+    }
+}

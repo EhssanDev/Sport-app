@@ -36,6 +36,9 @@ object Profile {
             .putInt("goal", goal)
             .apply()
     }
+
+    fun notifEnabled(c: Context) = prefs(c).getBoolean("notif", true)
+    fun setNotifEnabled(c: Context, on: Boolean) = prefs(c).edit().putBoolean("notif", on).apply()
 }
 
 /** Mifflin-St Jeor BMR + activity multiplier + a simple goal offset. Deliberately simple —
