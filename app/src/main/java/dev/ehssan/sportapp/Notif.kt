@@ -7,11 +7,14 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.core.content.ContextCompat
 
 /** A plain (non-foreground-service) ongoing notification showing today's remaining calories,
  *  kept in sync by calling [update] after anything that can change today's totals. Low-importance
- *  channel, no sound — it's a standing status line, not an alert. The user can turn it off from
- *  Settings (see Profile.notifEnabled). */
+ *  channel, no sound — it's a standing status line, not an alert. Shows a progress bar toward the
+ *  day's goal and tints itself with the app's own accent color (or a danger color once over the
+ *  goal) instead of the plain system default look. The user can turn it off from Settings (see
+ *  Profile.notifEnabled). */
 object Notif {
     private const val CH = "goal"
     private const val ID = 1
@@ -39,23 +42,29 @@ object Notif {
         val eaten = db.totalsForDate(today).calories
         val remaining = goal - eaten
         val over = remaining < 0
+        val pct = if (goal > 0) ((eaten.toFloat() / goal.toFloat()) * 100f).toInt() else 0
 
-        val title = if (over) "${L.t("متجاوَز")} ${-remaining} ${L.t("سعرة")}" else "${Math.abs(remaining)} ${L.t("سعرة")} ${L.t("المتبقي")}"
-        val text = "${L.t("الهدف اليومي")}: $goal · $eaten/${goal}"
+        val title = if (over) "${-remaining} ${L.t("سعرة زيادة عن الهدف")}" else "${remaining} ${L.t("سعرة متبقية")}"
+        val text = "$eaten / $goal ${L.t("سعرة")} · ${pct.coerceAtLeast(0)}% ${L.t("من الهدف")}"
+        val accent = ContextCompat.getColor(ctx, if (over) R.color.danger else R.color.primary)
 
         val pi = PendingIntent.getActivity(
             ctx, 0, Intent(ctx, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val n = Notification.Builder(ctx, CH)
-            .setSmallIcon(R.drawable.ic_flame)
+        val builder = Notification.Builder(ctx, CH)
+            .setSmallIcon(R.drawable.ic_notif)
+            .setColor(accent)
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setProgress(100, pct.coerceIn(0, 100), false)
             .setContentIntent(pi)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-            .build()
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+        val n = builder.build()
         try {
             ctx.getSystemService(NotificationManager::class.java).notify(ID, n)
         } catch (e: SecurityException) {

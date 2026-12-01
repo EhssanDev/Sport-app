@@ -52,7 +52,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 4) {
 
     // ---------- food ----------
 
-    fun addFood(date: String, name: String, calories: Int, protein: Float, carbs: Float, fat: Float, photo: String? = null): Long {
+    fun addFood(date: String, name: String, calories: Int, protein: Float, carbs: Float, fat: Float, photo: String? = null, time: Long = System.currentTimeMillis()): Long {
         val cv = ContentValues()
         cv.put("date", date)
         cv.put("name", name)
@@ -60,9 +60,29 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "sport.db", null, 4) {
         cv.put("protein", protein)
         cv.put("carbs", carbs)
         cv.put("fat", fat)
-        cv.put("time", System.currentTimeMillis())
+        cv.put("time", time)
         cv.put("photo", photo)
         return writableDatabase.insert("food", null, cv)
+    }
+
+    /** Every food row ever logged, oldest first — used for full-data export/backup. */
+    fun allFood(): List<Food> {
+        val out = ArrayList<Food>()
+        val c = readableDatabase.query(
+            "food", arrayOf("id", "date", "name", "calories", "protein", "carbs", "fat", "time", "photo"),
+            null, null, null, null, "time ASC"
+        )
+        c.use {
+            while (it.moveToNext()) {
+                out.add(
+                    Food(
+                        it.getLong(0), it.getString(1), it.getString(2), it.getInt(3),
+                        it.getFloat(4), it.getFloat(5), it.getFloat(6), it.getLong(7), it.getString(8)
+                    )
+                )
+            }
+        }
+        return out
     }
 
     /** The photo filename of a food row, if any — needed so deleteFood can also remove the file. */

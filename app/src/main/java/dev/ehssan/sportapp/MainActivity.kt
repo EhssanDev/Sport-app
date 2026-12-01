@@ -41,6 +41,8 @@ private const val REQ_PHOTO_CAMERA = 82
 private const val REQ_PHOTO_GALLERY = 83
 private const val REQ_SCAN_LABEL = 84
 private const val REQ_SCAN_BARCODE = 85
+private const val REQ_BACKUP_EXPORT = 86
+private const val REQ_BACKUP_IMPORT = 87
 
 private fun dateKey(c: Calendar): String = DATE_FMT.format(c.time)
 private fun todayKey(): String = dateKey(Calendar.getInstance())
@@ -92,7 +94,51 @@ class MainActivity : Activity() {
         setContentView(rootView)
 
         requestNotifPermission()
-        if (!Profile.isSet(this)) showSetup() else showMain()
+        if (L.isFirstRun(this)) showFirstRunLanguagePicker()
+        else if (!Profile.isSet(this)) showSetup() else showMain()
+    }
+
+    /** Shown once, before anything else, on a brand-new install — English is the
+     *  default if the person just continues, but they can pick another language here
+     *  right away instead of digging for it in Settings later. */
+    private fun showFirstRunLanguagePicker() {
+        val scroll = ScrollView(this)
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.gravity = Gravity.CENTER_HORIZONTAL
+        col.setPadding(dp(28), dp(64), dp(28), dp(28))
+
+        val iconBox = FrameLayout(this)
+        iconBox.background = rounded(cSurfaceVariant, 20)
+        val iconView = ImageView(this)
+        iconView.setImageResource(R.drawable.ic_launcher_foreground)
+        iconBox.addView(iconView, FrameLayout.LayoutParams(dp(48), dp(48)).also { it.gravity = Gravity.CENTER })
+        col.addView(iconBox, lin(dp(84), dp(84)).also { it.bottomMargin = dp(20) })
+
+        col.addView(label(getString(R.string.app_name), 22f, cOnSurface, true).also {
+            it.gravity = Gravity.CENTER; it.setPadding(0, 0, 0, dp(4))
+        }, lin(MATCH, WRAP))
+        col.addView(label("Choose your language", 14.5f, cOnSurfaceVariant).also {
+            it.gravity = Gravity.CENTER; it.setPadding(0, 0, 0, dp(28))
+        }, lin(MATCH, WRAP))
+
+        for ((code, display) in L.languages()) {
+            val btn = label(display, 16f, cOnSurface, true)
+            btn.gravity = Gravity.CENTER
+            btn.background = rounded(cSurfaceVariant, 14)
+            btn.setPadding(dp(16), dp(16), dp(16), dp(16))
+            rippleBg(btn)
+            btn.setOnClickListener {
+                L.set(this, code)
+                rootView.layoutDirection = L.dir()
+                if (!Profile.isSet(this)) showSetup() else showMain()
+            }
+            col.addView(btn, lin(MATCH, WRAP).also { it.topMargin = dp(10) })
+        }
+
+        scroll.addView(col)
+        rootView.removeAllViews()
+        rootView.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
     private fun requestNotifPermission() {
@@ -130,6 +176,18 @@ class MainActivity : Activity() {
                 toast(L.t("نحتاج إذن الكاميرا لهذه الميزة"))
             }
         }
+    }
+
+    private fun showLanguagePicker(onPicked: () -> Unit) {
+        val langs = L.languages()
+        val labels = langs.map { it.second }.toTypedArray()
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("اختر اللغة"))
+            .setItems(labels) { _, which ->
+                L.set(this, langs[which].first)
+                onPicked()
+            }
+            .show()
     }
 
     private fun choosePhotoSource(onDone: (String) -> Unit) {
@@ -261,6 +319,14 @@ class MainActivity : Activity() {
                 } else {
                     cb?.invoke(null, "")
                 }
+            }
+            REQ_BACKUP_EXPORT -> {
+                val uri = data?.data
+                if (resultCode == RESULT_OK && uri != null) writeBackupTo(uri)
+            }
+            REQ_BACKUP_IMPORT -> {
+                val uri = data?.data
+                if (resultCode == RESULT_OK && uri != null) readBackupFrom(uri)
             }
         }
     }
@@ -589,10 +655,7 @@ class MainActivity : Activity() {
         lang.setPadding(dp(8), dp(8), dp(8), dp(8))
         lang.background = rounded(cSurfaceVariant, 12)
         rippleBg(lang)
-        lang.setOnClickListener {
-            L.set(this, L.next())
-            showMain()
-        }
+        lang.setOnClickListener { showLanguagePicker { showMain() } }
         row.addView(lang, lin(dp(36), dp(36)))
         return row
     }
@@ -1424,10 +1487,19 @@ class MainActivity : Activity() {
         col.addView(sectionHeader("اللغة"))
         col.addView(groupCard(listOf(
             iconRow(R.drawable.ic_target, "اللغة", L.name(), showChevron = true, onClick = {
-                L.set(this, L.next())
-                showMain()
+                showLanguagePicker { showMain() }
             })
         )), lin(MATCH, WRAP))
+
+        col.addView(sectionHeader("النسخ الاحتياطي"))
+        col.addView(label(L.t("احفظ نسخة من بياناتك واستعدها لاحقاً، حتى بعد حذف التطبيق أو تبديل الهاتف"), 12.5f, cOnSurfaceVariant).also {
+            it.setPadding(dp(4), 0, dp(4), dp(10))
+        })
+        val backupRow = LinearLayout(this)
+        backupRow.orientation = LinearLayout.HORIZONTAL
+        backupRow.addView(secondary("⬆️ ${L.t("تصدير نسخة احتياطية")}") { exportBackup() }, lin(0, WRAP, 1f).also { it.marginEnd = dp(8) })
+        backupRow.addView(secondary("⬇️ ${L.t("استيراد نسخة احتياطية")}") { confirmImportBackup() }, lin(0, WRAP, 1f))
+        col.addView(backupRow, lin(MATCH, WRAP))
 
         col.addView(sectionHeader("منطقة الخطر"))
         col.addView(groupCard(listOf(
@@ -1546,5 +1618,74 @@ class MainActivity : Activity() {
             }
             .setNegativeButton(L.t("إلغاء"), null)
             .show()
+    }
+
+    // ---------- backup export / import ----------
+
+    private fun exportBackup() {
+        try {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            intent.addCategory(Intent.CATEGORY_OPENABLE)
+            intent.type = "application/json"
+            intent.putExtra(Intent.EXTRA_TITLE, "caleasy_backup_${todayKey()}.json")
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_BACKUP_EXPORT)
+        } catch (e: Exception) {
+            toast(L.t("تعذّر إنشاء النسخة الاحتياطية"))
+        }
+    }
+
+    private fun confirmImportBackup() {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(L.t("استيراد نسخة احتياطية"))
+            .setMessage(L.t("سيتم استبدال كل بياناتك الحالية بالنسخة المستوردة. متابعة؟"))
+            .setPositiveButton(L.t("متابعة")) { _, _ ->
+                try {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    intent.addCategory(Intent.CATEGORY_OPENABLE)
+                    intent.type = "*/*"
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQ_BACKUP_IMPORT)
+                } catch (e: Exception) {
+                    toast(L.t("تعذّر إنشاء النسخة الاحتياطية"))
+                }
+            }
+            .setNegativeButton(L.t("إلغاء"), null)
+            .show()
+    }
+
+    private fun writeBackupTo(uri: Uri) {
+        try {
+            val json = Backup.export(this)
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(json.toString().toByteArray(Charsets.UTF_8))
+            }
+            toast(L.t("تم إنشاء النسخة الاحتياطية"))
+        } catch (e: Exception) {
+            toast(L.t("تعذّر إنشاء النسخة الاحتياطية"))
+        }
+    }
+
+    private fun readBackupFrom(uri: Uri) {
+        try {
+            val text = contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            if (text == null) {
+                toast(L.t("فشل استيراد الملف — تأكد أنه نسخة احتياطية صحيحة"))
+                return
+            }
+            val json = org.json.JSONObject(text)
+            val ok = Backup.import(this, json)
+            if (ok) {
+                toast(L.t("تم استيراد البيانات بنجاح"))
+                L.load(this)
+                Notif.update(this)
+                RemainingWidget.updateAll(this)
+                if (!Profile.isSet(this)) showSetup() else showMain()
+            } else {
+                toast(L.t("فشل استيراد الملف — تأكد أنه نسخة احتياطية صحيحة"))
+            }
+        } catch (e: Exception) {
+            toast(L.t("فشل استيراد الملف — تأكد أنه نسخة احتياطية صحيحة"))
+        }
     }
 }
